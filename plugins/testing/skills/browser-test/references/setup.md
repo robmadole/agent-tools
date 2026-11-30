@@ -21,7 +21,7 @@ Ask the operator for the following:
 **Reports** (optional): which reports each run produces — `["markdown"]`, `["visual"]`, or both. Leave the key out and runs produce the visual HTML report.
 
 - `markdown` — the familiar `{directory}/results/*.md` report.
-- `visual` — one self-contained HTML page per run: a screenshot of every step, laid out as a filmstrip per scenario, with failures marked and un-run steps drawn as empty frames. Click any frame for the full-resolution image. Everything is embedded, so the file travels on its own.
+- `visual` — one self-contained HTML page per run: a screenshot of every step, laid out as a filmstrip per scenario, with failures marked and un-run steps drawn as empty frames. Click any frame for the full-resolution image, then step through that scenario's frames with the arrows or ← →. Everything is embedded, so the file travels on its own.
 
 `visual` costs a screenshot and a record call on every step. Under the Jev runner that is a few milliseconds and no tokens; under the Claude runner it is two extra tool calls per step. A run of ~120 steps produces a 15-20MB HTML file, which `gzip -9` cuts by about a quarter.
 

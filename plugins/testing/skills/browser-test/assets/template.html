@@ -132,6 +132,17 @@
   dialog p { margin: 16px 2px 2px; font: 12px/1.6 var(--mono); color: var(--ts);
              position: sticky; left: 2px; }
   dialog p .hint { color: var(--tm); }
+  /* Steps through the frames of one scenario (or the findings), so a run can be read at full size
+     without closing the lightbox between frames. ←/→ do the same. */
+  dialog nav { display: flex; align-items: center; gap: 10px; margin: 0 2px 12px;
+               position: sticky; left: 2px; font: 12px var(--mono); color: var(--tm); }
+  dialog nav[hidden] { display: none; }
+  dialog nav button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
+                      border: 1px solid var(--border); border-radius: 7px; background: var(--surface2);
+                      color: var(--tp); cursor: pointer; }
+  dialog nav button:disabled { opacity: 0.35; cursor: default; }
+  dialog nav button .i { width: 12px; height: 12px; }
+  dialog nav .prev .i { transform: scaleX(-1); }
   footer { padding: 34px 36px 48px; font: 11.5px var(--mono); color: var(--tm); }
 
   /* Focus findings sit after the filmstrips: the functional verdict is what the run is about, and these are
@@ -199,8 +210,14 @@
   <footer id="footer"></footer>
 </div>
 
-<dialog id="lightbox">
-  <img alt=""><p></p>
+<dialog id="lightbox" tabindex="-1">
+  <nav hidden>
+    <button type="button" class="prev" aria-label="Previous screenshot"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+    <span class="pos"></span>
+    <button type="button" class="next" aria-label="Next screenshot"><svg class="i" aria-hidden="true"><use href="#i-chevron-right"/></svg></button>
+  </nav>
+  <img alt="">
+  <p></p>
 </dialog>
 
 <script>
@@ -383,14 +400,45 @@ document.getElementById("footer").innerHTML = ico("camera") +
 // Full resolution on click: the screenshots are stored unscaled so a designer can check pixels.
 const box = document.getElementById("lightbox");
 const full = box.querySelector("img");
+const nav = box.querySelector("nav");
+// The frames the arrows step through: the opened frame's scenario (Background included, open or not),
+// or every finding. Ghost frames have no image, so they drop out on their own.
+let frames = [];
+let at = 0;
+
+function show(i) {
+  at = i;
+  const img = frames[at];
+  full.src = img.src;
+  box.querySelector("p").innerHTML =
+    `${esc(img.alt)} <span class="hint">· click the image for 1:1${frames.length > 1 ? " · ← → to step" : ""}</span>`;
+  nav.hidden = frames.length < 2;
+  nav.querySelector(".pos").textContent = `${at + 1} / ${frames.length}`;
+  nav.querySelector(".prev").disabled = at === 0;
+  nav.querySelector(".next").disabled = at === frames.length - 1;
+  box.classList.remove("actual");
+  box.scrollTo({ top: 0, left: 0 });
+}
+
+const step = (d) => { if (frames[at + d]) show(at + d); };
+nav.querySelector(".prev").addEventListener("click", () => step(-1));
+nav.querySelector(".next").addEventListener("click", () => step(1));
+// On the document, not the dialog: clicking the image or the backdrop leaves focus on <body>, and a
+// listener on the dialog stopped hearing the keys after that.
+document.addEventListener("keydown", (e) => {
+  if (!box.open) return;
+  if (e.key === "ArrowLeft") { e.preventDefault(); step(-1); }
+  if (e.key === "ArrowRight") { e.preventDefault(); step(1); }
+});
+
 document.addEventListener("click", (e) => {
   const img = e.target.closest("figure.step img, .finding img");
   if (img) {
-    full.src = img.src;
-    box.querySelector("p").innerHTML =
-      `${esc(img.alt)} <span class="hint">· click the image for 1:1</span>`;
-    box.classList.remove("actual");
+    const group = img.closest("article.card") ?? img.closest("section.findings");
+    frames = [...group.querySelectorAll(img.matches(".finding img") ? ".finding img" : "figure.step img")];
+    show(frames.indexOf(img));
     box.showModal();
+    box.focus(); // showModal focuses the ‹ button, which draws a focus ring on a control nobody touched
   } else if (e.target === full) {
     box.classList.toggle("actual");
     box.scrollTo({ top: 0, left: 0 });

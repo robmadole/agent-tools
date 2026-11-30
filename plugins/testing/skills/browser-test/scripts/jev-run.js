@@ -436,8 +436,12 @@ function stepValues(run, i) {
   return [...quoted, ...data, ...generated, ["an empty value (clears the field)", ""]];
 }
 
+// The element each page's last action landed on, so its screenshot can show it (see inView).
+const lastTarget = new WeakMap();
+
 async function execute(page, op, t) {
   const target = t.ref && page.locator(`aria-ref=${t.ref}`);
+  if (target) lastTarget.set(page, target);
   const timeout = 5000;
   if (op === "GOTO") await page.goto(new URL(t.url, opts["base-url"]).href, { timeout: 30_000 });
   // A styled checkbox or radio often has its input covered by a label, so the click can't land on it. Fall back
@@ -451,6 +455,20 @@ async function execute(page, op, t) {
   if (op === "PRESS") await page.keyboard.press(t.key);
   if (op === "WAIT") await page.waitForTimeout(500);
   await page.waitForLoadState("networkidle", { timeout: 1500 }).catch(() => {});
+}
+
+// Scroll what a step is about into the viewport before its screenshot. Playwright scrolls an action's target
+// into view by itself, but an assertion reads the whole page and never scrolls, so a "should see" whose text sits
+// below the fold passed with a screenshot that doesn't show it. An assertion brings its first quoted text that is
+// on screen; an action brings back its last target if the page still has it. Best effort: a step with nothing to
+// find keeps whatever the viewport shows.
+async function inView(page, raw, assertion) {
+  const quoted = assertion ? [...raw.matchAll(/"([^"]+)"/g)].map(([, v]) => v) : [];
+  const subjects = quoted.map((v) => page.getByText(v).filter({ visible: true }).first());
+  if (!assertion && lastTarget.has(page)) subjects.push(lastTarget.get(page));
+  for (const loc of subjects) {
+    if (await loc.scrollIntoViewIfNeeded({ timeout: 1000 }).then(() => true, () => false)) return;
+  }
 }
 
 // Given/When: a bounded loop of one-request decisions until Jev says DONE.
@@ -600,6 +618,7 @@ async function runScenario(browser, file, pickle, name, keywords, testValues, me
     // answers BLOCKED on a satisfied assertion, or DONE without looking. A step code can settle exactly is an
     // assertion whatever its type says, so route on the phrasing rather than the keyword above it.
     const literal = matchFirst(LITERAL_CHECKS, run.steps[i].raw);
+    lastTarget.delete(page); // an earlier step's target is not this step's subject
     let outcome;
     try {
       const work = helped ? Promise.resolve({})
@@ -609,6 +628,9 @@ async function runScenario(browser, file, pickle, name, keywords, testValues, me
       outcome = await within(Math.max(deadline - Date.now(), 1), work, "scenario");
     } catch (e) {
       outcome = { fail: e.message.split("\n")[0] };
+    }
+    if ((REPORT && opts["report-shots"]) || outcome.fail) {
+      await inView(page, run.steps[i].raw, Boolean(literal) || run.steps[i].type === "Outcome");
     }
     if (outcome.fail) {
       failure = { reason: outcome.fail, step };
