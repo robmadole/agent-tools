@@ -30,7 +30,7 @@ from urllib.parse import parse_qs, urlparse
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from render_diff import (_diff_entries, _git, _lexer_for, context_rows,
                          file_hunks, hunk_html, merge_base, multi_file_hunks,
-                         new_side, old_side)
+                         new_side, old_side, split_files)
 from fetch_comments import render_md, threads_index  # GFM→HTML; thread resolution lookup
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
@@ -64,6 +64,17 @@ def open_db(workspace):
         ' path TEXT PRIMARY KEY,'
         ' content TEXT NOT NULL,'
         " taken_at TEXT NOT NULL DEFAULT (datetime('now')))"
+    )
+    # Where each file's review last finished: the branch HEAD and the file's
+    # diff hash at the moment every hunk became covered. "New since review"
+    # lists a file again once its hash moves off this, under the commits that
+    # came after this head.
+    con.execute(
+        'CREATE TABLE IF NOT EXISTS review_points ('
+        ' path TEXT PRIMARY KEY,'
+        ' head TEXT NOT NULL,'
+        ' hash TEXT NOT NULL,'
+        " at TEXT NOT NULL DEFAULT (datetime('now')))"
     )
     # local review notes — private to the reviewer, never sent to GitHub.
     # Line-anchored like inline comments (path+line+side), but stored here so
@@ -316,6 +327,7 @@ def build_page(args, con):
         'comments_rev': cpath.stat().st_mtime if cpath.exists() else 0,
         'notes': read_notes(con),
         'diagrams': diagrams,
+        'since': since_review(args, con, Handler.base, all_entries, wip),
     }
     return render_template(data).encode()
 
@@ -544,14 +556,14 @@ def comments_watch(args, interval):
         time.sleep(interval)
 
 
-def backfill_snapshot(args, con, base, path):
-    """Reconstruct a missing snapshot from git history.
+def reviewed_commit(args, con, base, path):
+    """The branch commit whose version of `path` the reviewer marked.
 
     A file mark's content hash fingerprints the exact diff the reviewer saw.
-    Walk the branch commits touching the path (newest first); if one's
-    diff-vs-base matches a marked hash, that commit's content IS the reviewed
-    content — store it as the snapshot. Returns the content, or None when the
-    reviewed state was never committed (e.g. marked on uncommitted edits).
+    Walk the branch commits touching the path (newest first); the first whose
+    diff-vs-base matches a marked hash is the reviewed version. Returns
+    (commit, hash), or None when the reviewed state was never committed (e.g.
+    marked on uncommitted edits).
     """
     with LOCK:
         marked = [k.rsplit(':', 1)[1] for (k,) in con.execute(
@@ -565,13 +577,165 @@ def backfill_snapshot(args, con, base, path):
             _git(args.repo, 'diff', '--no-color', base, commit, '--', path),
             path)
         if file_hash(entries) in marked:
-            content = new_side(args.repo, base, path, ref=commit)
-            with LOCK:
-                con.execute('INSERT OR REPLACE INTO snapshots(path, content) '
-                            'VALUES(?, ?)', (path, content))
-                con.commit()
-            return content
+            return commit, file_hash(entries)
     return None
+
+
+def backfill_snapshot(args, con, base, path):
+    """Reconstruct a missing snapshot from git history (see reviewed_commit):
+    that commit's content IS the reviewed content. Returns the content, or None.
+    """
+    found = reviewed_commit(args, con, base, path)
+    if not found:
+        return None
+    content = new_side(args.repo, base, path, ref=found[0])
+    with LOCK:
+        con.execute('INSERT OR REPLACE INTO snapshots(path, content) '
+                    'VALUES(?, ?)', (path, content))
+        con.commit()
+    return content
+
+
+def _covered(state, path, entries):
+    """Every hunk of the file is covered: by the file mark or its own mark."""
+    return bool(entries) and (
+        state.get(f'file:{path}:{file_hash(entries)}', False)
+        or all(state.get(f'hunk:{path}:{e["id"]}', False) for e in entries))
+
+
+def _head(repo):
+    return _git(repo, 'rev-parse', 'HEAD').strip()
+
+
+def _is_ancestor(repo, sha):
+    return subprocess.run(['git', '-C', repo, 'merge-base', '--is-ancestor', sha, 'HEAD'],
+                          capture_output=True).returncode == 0
+
+
+def record_point(args, con, base, path):
+    """After a mark, store where this file's review finished, if it now has."""
+    entries = file_hunks(args.repo, args.target, path, base=base)
+    if not _covered(read_state(con), path, entries):
+        return
+    with LOCK:
+        con.execute('INSERT OR REPLACE INTO review_points(path, head, hash) '
+                    'VALUES(?, ?, ?)', (path, _head(args.repo), file_hash(entries)))
+        con.commit()
+
+
+def ensure_points(args, con, base, all_entries, state):
+    """Give a review point to marked files that have none: reviews from before
+    review points existed, and files a commit finished by deleting their last
+    unmarked hunk. Covered now -> HEAD. Otherwise a file mark's reviewed commit,
+    when git history still has it. Files only ever hunk-marked and not covered
+    stay without one, and "New since review" measures them from the oldest point.
+    """
+    with LOCK:
+        have = {p for (p,) in con.execute('SELECT path FROM review_points')}
+    marked = {k[5:k.rfind(':')] for k, v in state.items()
+              if v and k.startswith(('file:', 'hunk:'))}
+    head = None
+    for path in sorted(marked - have):
+        entries = all_entries.get(path) or []
+        if _covered(state, path, entries):
+            head = head or _head(args.repo)
+            point = (head, file_hash(entries))
+        else:
+            # ponytail: an unmatched stale mark re-walks its history each load
+            point = reviewed_commit(args, con, base, path)
+        if point:
+            with LOCK:
+                con.execute('INSERT OR IGNORE INTO review_points(path, head, hash) '
+                            'VALUES(?, ?, ?)', (path, *point))
+                con.commit()
+
+
+def since_review(args, con, base, all_entries, wip):
+    """Files that changed after their review finished, grouped by the commit
+    that last changed them. None until some file has a review point.
+
+    A file with a point is listed once its diff hash moves off the point's.
+    A file without one (never fully reviewed) is listed when a commit after
+    the oldest point touched it. Groups: each commit (oldest first), then
+    uncommitted edits, files whose point was rebased away ("rewritten"), and
+    files that changed with no branch commit touching them, like a moved merge
+    base ("other").
+    """
+    state = read_state(con)
+    ensure_points(args, con, base, all_entries, state)
+    with LOCK:
+        points = {p: (h, x) for p, h, x in con.execute(
+            'SELECT path, head, hash FROM review_points ORDER BY at')}
+    if not points:
+        return None
+    oldest = next(iter(points.values()))[0]
+    logs, ancestry = {}, {}
+
+    def commits_after(start):
+        """[(sha, subject, files)], newest first: first-parent, no merges."""
+        if start not in logs:
+            out = _git(args.repo, 'log', '--first-parent', '--no-merges',
+                       '--format=%x1e%H%x1f%s', '--name-only', f'{start}..HEAD')
+            logs[start] = []
+            for rec in out.split('\x1e')[1:]:
+                first, _, names = rec.partition('\n')
+                sha, _, subject = first.partition('\x1f')
+                logs[start].append((sha, subject, set(names.split())))
+        return logs[start]
+
+    def ancestor(sha):
+        if sha not in ancestry:
+            ancestry[sha] = _is_ancestor(args.repo, sha)
+        return ancestry[sha]
+
+    by_commit, uncommitted, rewritten, other = {}, [], [], []
+    for path, entries in all_entries.items():
+        if not entries:
+            continue
+        point = points.get(path)
+        if point and point[1] == file_hash(entries):
+            continue
+        start = point[0] if point else oldest
+        if not ancestor(start):
+            if point:
+                rewritten.append(path)
+            continue
+        last = next((c for c in commits_after(start) if path in c[2]), None)
+        # uncommitted edits count only on a file whose review finished: a
+        # never-finished file's edits may predate the review entirely
+        if point and path in wip:
+            uncommitted.append(path)
+        elif last:
+            by_commit.setdefault(last[0], []).append(path)
+        elif point:
+            other.append(path)
+    # Every log runs from some point to HEAD, so the longest one holds the
+    # others' commits too; read it oldest first.
+    # Should a point sit off that line, its commits go after, so no file drops.
+    longest = max(logs.values(), key=len, default=[])
+    order = list(reversed(longest))
+    seen = {c[0] for c in order}
+    order += [c for log in logs.values() for c in reversed(log)
+              if c[0] not in seen and not seen.add(c[0])]
+    commits = [{'sha': sha, 'subject': subject, 'files': sorted(by_commit[sha])}
+               for sha, subject, _ in order if sha in by_commit]
+    return {'commits': commits, 'uncommitted': sorted(uncommitted),
+            'rewritten': sorted(rewritten), 'other': sorted(other)}
+
+
+def commit_diff(args, base, sha):
+    """One branch commit's own diff (against its first parent), rendered and
+    read-only. Only commits between the merge base and HEAD are served."""
+    if sha not in _git(args.repo, 'rev-list', f'{base}..HEAD').split():
+        return None
+    files = []
+    for path, text in split_files(_git(args.repo, 'diff', '--no-color',
+                                       f'{sha}^', sha)).items():
+        lexer = _lexer_for(path)
+        files.append({'path': path, 'hunks': [
+            {'header': e['header'], 'html': hunk_html(e, lexer)}
+            for e in _diff_entries(text, path)]})
+    return {'sha': sha, 'files': files}
 
 
 def review_delta(args, con, base, path):
@@ -716,6 +880,16 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, json.dumps({'available': hunks is not None,
                                         'hunks': hunks or []}).encode(),
                        'application/json')
+        elif url.path == '/api/commitdiff':
+            sha = parse_qs(url.query).get('sha', [''])[0]
+            try:
+                payload = commit_diff(self.args, self.base, sha)
+            except Exception:
+                payload = None
+            if payload is None:
+                self._send(404, b'not found')
+                return
+            self._send(200, json.dumps(payload).encode(), 'application/json')
         elif url.path == '/api/filediff':
             path = parse_qs(url.query).get('path', [''])[0]
             try:
@@ -806,6 +980,15 @@ class Handler(BaseHTTPRequestHandler):
                 "updated_at=datetime('now')", (key, new))
             self.con.commit()
         pos = key.rfind(':')
+        if key.startswith(('file:', 'hunk:')):
+            # re-anchor like a page load does: the target may have moved since
+            # (a fetch, a merge), and the snapshot check compares against it
+            Handler.base = merge_base(self.args.repo, self.args.target)
+        if new and key.startswith(('file:', 'hunk:')) and pos > 5:
+            try:
+                record_point(self.args, self.con, self.base, key[5:pos])
+            except Exception as e:
+                print(f'review point failed for {key[5:pos]}: {e}', flush=True)
         if key.startswith('file:') and pos > 5:
             path = key[5:pos]
             if new:

@@ -15,6 +15,10 @@ load — so you can put the fixture in any state and iterate on the real UI.
     fixture.py mark-partial --port P # a partial section (so a file is reviewed)
     fixture.py change-reviewed-file  # -> "changed since review" badge + delta
     fixture.py add-unsectioned-file  # -> drift / "Unsectioned changes"
+    fixture.py new-commits           # after mark-all: "New since review"
+    fixture.py one-commit            # after mark-all: "1 new commit"
+    fixture.py merge-target          # main moves and is merged in (merge not listed)
+    fixture.py rewrite-history       # squash + rebase under the review ("rewritten")
     fixture.py reset                 # back to the freshly-served state, to retry
     fixture.py --check               # build+serve+drive+assert in a temp repo
 
@@ -203,6 +207,10 @@ TRANSITIONS = [
     ('add-unsectioned-file', 'add a changed file in no section (drift / Unsectioned)'),
     ('revert-file', 'restore a sectioned file to target (grayed "no longer in diff")'),
     ('add-comment', 'append a PR comment to comments.json (comment + "New comments" pill)'),
+    ('new-commits', 'three commits + an uncommitted edit after review ("New since review")'),
+    ('one-commit', 'a single commit after review (the singular "1 new commit")'),
+    ('merge-target', 'commit on main next to a branch change, merged in (merge stays out)'),
+    ('rewrite-history', 'squash the branch into a new commit (the "History rewritten" group)'),
     ('add-note', 'jot a private line-anchored note (purple "Private note" card, local only)'),
     ('reset', 'marks + worktree + comments + notes back to the freshly-served state'),
     ('push-remote', 'publish the fixture to GitHub + ensure its PR — [slug], for real-PR tests'),
@@ -317,6 +325,7 @@ def build(root, base=None, feature=None, sections=None):
     write_tree(repo, feat_files)  # overlay: modified files differ, new files appear
     sh(repo, 'git', 'add', '-A')
     sh(repo, 'git', 'commit', '-qm', 'feature work')
+    sh(repo, 'git', 'tag', 'fixture-start')  # where reset returns to
     (ws / 'sections.json').write_text(json.dumps(sec, indent=2))
     return repo, ws
 
@@ -354,6 +363,7 @@ def t_mark_all(repo, ws, port):
 def t_unmark(repo, ws, port):
     con = srv.open_db(ws)
     con.execute('DELETE FROM reviews')
+    con.execute('DELETE FROM review_points')
     con.commit()
     con.close()
     return 'cleared all review marks'
@@ -429,6 +439,120 @@ def t_add_comment(repo, ws, port):
             '(reload shows it; the "New comments" pill appears within 30s)')
 
 
+def _commit(repo, message, files):
+    """Write {path: content-or-(old, new)} and commit them as one commit."""
+    for path, change in files.items():
+        p = Path(repo) / path
+        p.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(change, tuple):
+            text = p.read_text()
+            assert change[0] in text, f'{path}: {change[0]!r} not found'
+            p.write_text(text.replace(change[0], change[1], 1))
+        else:
+            p.write_text(change)
+    sh(repo, 'git', 'add', '-A', *files)
+    sh(repo, 'git', 'commit', '-qm', message)
+
+
+def t_new_commits(repo, ws, port):
+    """The author pushes more work after the first review: three commits and
+    an uncommitted edit. tokens.py changes in the first and the third commit,
+    so it shows under the third (its latest), with only what is new since it
+    was marked. idempotency.py is a brand-new file nobody has reviewed."""
+    _require_review(ws)
+    _commit(repo, 'Emit a metric on every token rotation', {
+        'src/auth/tokens.py': ('    if rotate_from is not None:\n'
+                               '        revoke(rotate_from)\n',
+                               '    if rotate_from is not None:\n'
+                               '        revoke(rotate_from)\n'
+                               '        metrics.increment("auth.token.rotated")\n'),
+        'docs/token-rotation.md': ('- [ ] emit a metric\n',
+                                   '- [x] emit a metric (`auth.token.rotated`)\n'),
+    })
+    _commit(repo, 'Persist seen webhook ids so a restart cannot replay them', {
+        'src/api/idempotency.py':
+            'import sqlite3\n\n\n'
+            'class SeenIds:\n'
+            '    """Webhook delivery ids, kept across restarts."""\n\n'
+            '    def __init__(self, path):\n'
+            '        self.db = sqlite3.connect(path)\n'
+            '        self.db.execute("CREATE TABLE IF NOT EXISTS seen (id TEXT PRIMARY KEY)")\n\n'
+            '    def __contains__(self, delivery_id):\n'
+            '        return self.db.execute("SELECT 1 FROM seen WHERE id=?",\n'
+            '                               (delivery_id,)).fetchone() is not None\n\n'
+            '    def add(self, delivery_id):\n'
+            '        self.db.execute("INSERT OR IGNORE INTO seen VALUES (?)", (delivery_id,))\n'
+            '        self.db.commit()\n',
+        'src/api/handlers.py': ('_seen = set()\n',
+                                'from src.api.idempotency import SeenIds\n\n'
+                                '_seen = SeenIds("webhooks.db")\n'),
+    })
+    _commit(repo, 'Rotate tokens on refresh, not on login', {
+        'src/auth/session.py': ('    request.session["token"] = issue_token(user.id)\n',
+                                '    request.session["token"] = issue_token(\n'
+                                '        user.id, rotate_from=request.session.get("token"))\n'),
+        'src/auth/tokens.py': ('def validate(token):\n',
+                               'def validate(token):\n'
+                               '    if token is None:\n'
+                               '        return False\n'),
+    })
+    append(repo, 'web/components/navigation/UserMenu.jsx',
+           '\nexport const MENU_WIDTH = 240;\n')
+    return ('3 commits + an uncommitted edit to UserMenu.jsx -> reload for '
+            '"New since review" at the top')
+
+
+def _require_review(ws):
+    if not reviewed_files(ws):
+        sys.exit('nothing reviewed yet — run mark-all (or mark-section) first')
+
+
+def t_one_commit(repo, ws, port):
+    """One commit after the review: the title reads "1 new commit"."""
+    _require_review(ws)
+    _commit(repo, 'Treat a missing token as invalid', {
+        'src/auth/tokens.py': ('def validate(token):\n',
+                               'def validate(token):\n'
+                               '    if token is None:\n'
+                               '        return False\n'),
+    })
+    return '1 commit touching tokens.py -> reload for "1 new commit"'
+
+
+def t_merge_target(repo, ws, port):
+    """main gains a commit that edits handlers.py one line away from the
+    branch's change, and the branch merges main. The merge commit is not a
+    commit to review, but the branch's hunk now has different context, so
+    handlers.py lands in "Changed without a branch commit". main also adds a
+    file the branch never touches, which stays out of the diff entirely."""
+    _require_review(ws)
+    sh(repo, 'git', 'checkout', '-q', 'main')
+    _commit(repo, 'Accept the delivery source in webhooks', {
+        'src/api/handlers.py': ('def handle_webhook(request):\n',
+                                'def handle_webhook(request, source="github"):\n'),
+        'CHANGELOG.md': '# Changelog\n\n- Webhooks accept a delivery source.\n',
+    })
+    sh(repo, 'git', 'checkout', '-q', 'feature')
+    sh(repo, 'git', 'merge', '-q', '--no-edit', 'main')
+    return ('main changed handlers.py next to the branch hunk and was merged in '
+            '-> handlers.py under "Changed without a branch commit"')
+
+
+def t_rewrite_history(repo, ws, port):
+    """The author squashes the branch and changes tokens.py while at it, so
+    every commit the review saw is gone. Reviewed files whose diff moved go
+    to "History rewritten since your review"."""
+    _require_review(ws)
+    sh(repo, 'git', 'reset', '-q', '--soft', 'main')
+    _commit(repo, 'Refresh-token rotation and webhook idempotency (squashed)', {
+        'src/auth/tokens.py': ('def revoke(token):\n',
+                               'def revoke(token):\n'
+                               '    """Mark a token revoked; validate() rejects it after this."""\n'),
+    })
+    return ('branch squashed into one new commit, tokens.py changed '
+            '-> "History rewritten since your review"')
+
+
 def t_add_note(repo, ws, port):
     """Jot a private, line-anchored review note into review.db — the local
     annotation the reviewer keeps to themselves (never sent to GitHub)."""
@@ -444,11 +568,20 @@ def t_add_note(repo, ws, port):
 
 def t_reset(repo, ws, port):
     con = srv.open_db(ws)
-    for tbl in ('reviews', 'snapshots', 'render_cache', 'notes'):
+    for tbl in ('reviews', 'snapshots', 'render_cache', 'notes', 'review_points'):
         con.execute(f'DELETE FROM {tbl}')
     con.commit()
     con.close()
-    sh(repo, 'git', 'reset', '-q', '--hard', 'feature')
+    # new-commits moves the branch, so reset to where build left it; a fixture
+    # built before the tag existed has only the branch to go back to
+    has_tag = subprocess.run(['git', '-C', str(repo), 'rev-parse', '-q', '--verify',
+                              'fixture-start'], capture_output=True).returncode == 0
+    sh(repo, 'git', 'reset', '-q', '--hard', 'fixture-start' if has_tag else 'feature')
+    # merge-target commits to main; put main back on the base commit too
+    base = subprocess.run(['git', '-C', str(repo), 'rev-parse', 'fixture-start^'],
+                          capture_output=True, text=True).stdout.strip()
+    if has_tag and base:
+        sh(repo, 'git', 'branch', '-f', 'main', base)
     sh(repo, 'git', 'clean', '-qfd')
     # restore sections.json (add-binary edits it) and drop comments
     (Path(ws) / 'sections.json').write_text(json.dumps(DEFAULT_SECTIONS, indent=2))
@@ -514,6 +647,8 @@ TRANSITION_FNS = {
     'stage-file': t_stage_file, 'add-binary': t_add_binary,
     'add-unsectioned-file': t_add_unsectioned_file, 'revert-file': t_revert_file,
     'add-comment': t_add_comment, 'add-note': t_add_note, 'reset': t_reset,
+    'new-commits': t_new_commits, 'one-commit': t_one_commit,
+    'merge-target': t_merge_target, 'rewrite-history': t_rewrite_history,
     'push-remote': t_push_remote, 'reset-comments': t_reset_comments,
 }
 
@@ -607,7 +742,45 @@ def run_check():
             assert st.get(fk), f'{path} not marked after mark-all'
 
         t_reset(repo, ws, port)
+        t_mark_all(repo, ws, port)
+        assert '"since": {"commits": []' in page(), 'all reviewed: nothing new yet'
+        t_new_commits(repo, ws, port)
+        since = json.loads(page().split('const DATA = ', 1)[1].split(';\n', 1)[0])['since']
+        assert [c['subject'] for c in since['commits']] == [
+            'Emit a metric on every token rotation',
+            'Persist seen webhook ids so a restart cannot replay them',
+            'Rotate tokens on refresh, not on login'], since
+        assert since['commits'][0]['files'] == ['docs/token-rotation.md'], since
+        assert since['commits'][2]['files'] == ['src/auth/session.py',
+                                                'src/auth/tokens.py'], since
+        assert since['uncommitted'] == ['web/components/navigation/UserMenu.jsx'], since
+
+        def since():
+            return json.loads(page().split('const DATA = ', 1)[1].split(';\n', 1)[0])['since']
+
+        t_reset(repo, ws, port)
+        t_mark_all(repo, ws, port)
+        t_one_commit(repo, ws, port)
+        s = since()
+        assert [c['subject'] for c in s['commits']] == ['Treat a missing token as invalid'], s
+        assert s['commits'][0]['files'] == ['src/auth/tokens.py'], s
+
+        t_reset(repo, ws, port)
+        t_mark_all(repo, ws, port)
+        t_merge_target(repo, ws, port)
+        s = since()
+        assert s['commits'] == [] and s['other'] == ['src/api/handlers.py'], s
+        assert 'CHANGELOG.md' not in page(), 'a file only main changed is not in the diff'
+
+        t_reset(repo, ws, port)
+        t_mark_all(repo, ws, port)
+        t_rewrite_history(repo, ws, port)
+        s = since()
+        assert s['rewritten'] == ['src/auth/tokens.py'] and not s['commits'], s
+
+        t_reset(repo, ws, port)
         assert reviewed_files(ws) == [], 'reset left marks'
+        assert '"since": null' in page(), 'reset left review points'
         assert 'Unsectioned changes' not in page(), 'reset left drift'
 
         httpd.shutdown()

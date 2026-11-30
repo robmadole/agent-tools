@@ -9,8 +9,16 @@
   :root {
     --bg:#f6f8fa; --panel:#fff; --border:#d1d9e0; --text:#1f2328; --muted:#59636e;
     --add-bg:#e6ffec; --add-ln:#ccffd8; --del-bg:#ffebe9; --del-ln:#ffd7d5;
-    --accent:#0969da; --done:#1a7f37; --done-bg:#dafbe1;
-    --done-soft:rgba(26,127,55,.35);
+    --accent:#0969da; --accent-bg:#ddf4ff; --done:#1a7f37; --done-bg:#dafbe1;
+    --done-soft:rgba(26,127,55,.35); --difficulty:#bf3989;
+    /* not done yet: the In Review badge, "changed since review" */
+    --pending:#9a6700; --pending-bg:#fff8c5; --pending-line:#d4a72c; --pending-strong:#5f3f00;
+    --hunk-bg:#f1f8ff; --accent-strong:#0a5cc7; --on-accent:#fff;
+    --emph-add:#abf2bc; --emph-del:#ffc1bc; --danger:#cf222e;
+    /* private notes: purple, so they never read as a GitHub comment */
+    --note:#8250df; --note-strong:#6639b8; --note-bg:#efe1fb; --note-surface:#faf5ff;
+    /* top bar gutter and the gap between its cells; tighter on a narrow window */
+    --tb-gap:20px;
   }
   * { box-sizing:border-box; }
   button, textarea { font-family:inherit; }
@@ -22,26 +30,28 @@
 
   /* ---- top bar ---- */
   #topbar { flex:none; display:flex; align-items:stretch; justify-content:space-between;
-            gap:20px; padding:0 20px; background:var(--panel);
+            gap:var(--tb-gap); padding:0 var(--tb-gap); background:var(--panel);
             border-bottom:1px solid var(--border); }
   #topbar .tb-left { min-width:0; display:flex; flex-direction:column;
                      justify-content:center; padding:10px 0; }
-  #topbar .tb-right { display:flex; align-items:stretch; gap:20px; flex:none; }
-  #topbar h1 { font-size:18px; margin:0; overflow-wrap:anywhere; }
+  #topbar .tb-right { display:flex; align-items:stretch; gap:var(--tb-gap); flex:none; }
+  #topbar h1 { font-size:clamp(15px, 0.6vw + 10px, 18px); line-height:1.3; margin:0;
+               overflow-wrap:anywhere; text-wrap:balance; }
   #topbar .sub { color:var(--muted); font-size:12px; margin-top:2px; overflow-wrap:anywhere; }
   #overall { display:flex; align-items:center; color:var(--muted); font-size:12px;
              white-space:nowrap; }
 
   /* ---- left nav ---- */
   #main-row { flex:1; display:flex; min-height:0; }
-  #nav { width:420px; flex:none; overflow-y:auto; background:var(--panel);
+  /* shrinks on a narrow window so the diff keeps room; 420 on a wide one */
+  #nav { width:clamp(240px, 30vw, 420px); flex:none; overflow-y:auto; background:var(--panel);
          border-right:1px solid var(--border); padding:16px; }
   /* "In Review" -> checkmark: label collapses and the check expands, so the
      whole cell animates its width. Structure is built once (see applyState) so
      the transition survives state updates. */
   #fully-reviewed { display:flex; align-items:center; white-space:nowrap;
-                    padding-left:20px; border-left:1px solid var(--border);
-                    font-weight:600; font-size:13px; color:#9a6700;
+                    padding-left:var(--tb-gap); border-left:1px solid var(--border);
+                    font-weight:600; font-size:13px; color:var(--pending);
                     overflow:hidden; transition:color .35s ease; }
   #fully-reviewed.on { color:var(--done); }
   #fully-reviewed .fr-label { overflow:hidden; max-width:80px;
@@ -51,7 +61,11 @@
                     transition:width .35s ease; }
   #fully-reviewed.on .fr-check { width:28px; }
   #fully-reviewed .fr-check svg { width:28px; height:28px; flex:none; }
-  #topbar .pr-link { display:flex; align-items:center; gap:6px; padding-left:20px;
+  @media (prefers-reduced-motion: reduce) {
+    #fully-reviewed, #fully-reviewed .fr-label, #fully-reviewed .fr-check { transition:none; }
+  }
+  @media (max-width: 900px) { :root { --tb-gap:12px; } }
+  #topbar .pr-link { display:flex; align-items:center; gap:6px; padding-left:var(--tb-gap);
                      border-left:1px solid var(--border); font-weight:600; }
   .pr-link { font-size:12px; color:var(--accent); text-decoration:none;
              white-space:nowrap; }
@@ -73,7 +87,7 @@
                                border-left-color:color-mix(in srgb, var(--text) 14%, transparent); }
   @keyframes spin { to { transform:rotate(360deg); } }
   button.new-comments { display:block; width:fit-content; margin:0 0 10px; padding:6px 10px;
-                        border:1px solid var(--accent); background:#ddf4ff;
+                        border:1px solid var(--accent); background:var(--accent-bg);
                         color:var(--accent); border-radius:6px; font-size:12px;
                         cursor:pointer; }
   .diff .comment-row td { padding:0; }
@@ -95,18 +109,22 @@
   .nav-item { display:block; padding:8px 10px; border-radius:6px; cursor:pointer;
               margin-bottom:4px; }
   .nav-item:hover { background:var(--bg); }
+  .nav-item:active { background:color-mix(in srgb, var(--bg) 85%, var(--text) 6%); }
+  .nav-item:focus-visible, .nav-file:focus-visible {
+    outline:2px solid var(--accent); outline-offset:-2px; }
   .nav-item .t { font-weight:600; font-size:13px; }
   .nav-item.done .t { color:var(--done); }
   svg.fa-icon { width:16px; height:16px; fill:currentColor; vertical-align:-3px; }
   svg.fa-check { margin-left:4px; }
-  .nav-item .nav-title-row svg.fa-check { display:none; flex:none; margin:0;
-                                          width:14px; height:14px; align-self:center; }
+  /* pinned to the first line, so a title that wraps keeps its check beside it */
+  .nav-item .nav-title-row svg.fa-check { display:none; flex:none; margin:2px 0 0;
+                                          width:14px; height:14px; }
   .nav-item.done .nav-title-row svg.fa-check { display:block; color:var(--done); }
   .nav-item .meta { display:flex; justify-content:space-between; color:var(--muted);
                     font-size:12px; margin-top:2px; }
-  .nav-title-row { display:flex; align-items:center; gap:4px; }
+  .nav-title-row { display:flex; align-items:flex-start; gap:4px; }
   .nav-title-row .t { flex:1; min-width:0; }
-  .nav-files { display:none; margin-top:6px; border-left:1px solid var(--border);
+  .nav-files { display:none; margin:6px -4px 0 0; border-left:1px solid var(--border);
                padding-left:6px; }
   .nav-item.files-open .nav-files { display:block; }
   .nav-file { display:flex; align-items:center; gap:6px; font-size:11px;
@@ -123,11 +141,40 @@
              padding:2px 4px; white-space:nowrap; overflow:hidden; }
   .nav-dir svg { width:12px; height:12px; flex:none; opacity:.7; }
   .nav-dir span { overflow:hidden; text-overflow:ellipsis; }
-  .dots { color:#bf3989; letter-spacing:3px; }
+  .dots { color:var(--difficulty); letter-spacing:3px; }
   .bar { height:4px; background:var(--border); border-radius:2px; margin-top:6px;
          overflow:hidden; }
-  .bar i { display:block; height:100%; background:var(--done); width:0;
-           transition:width .15s; }
+  .bar i { display:block; height:100%; background:var(--done);
+           transform:scaleX(0); transform-origin:left;
+           transition:transform .2s cubic-bezier(.25, 1, .5, 1); }
+  @media (prefers-reduced-motion: reduce) { .bar i { transition:none; } }
+
+  /* ---- finishing something: quiet, under a second, never on page load ----
+     A section or the new-commits list whose last hunk you just covered gets
+     one pass of light across its bar; the pill flips to green. Fully Reviewed
+     pops its check in and lets a wash of green fade from its cell. */
+  .bar { position:relative; }
+  .bar.sheen::after { content:''; position:absolute; inset:0;
+    background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--panel) 75%, transparent), transparent);
+    animation:dc-sheen .8s cubic-bezier(.25, 1, .5, 1) both; }
+  @keyframes dc-sheen { from { transform:translateX(-100%); } to { transform:translateX(100%); } }
+  .count-pill { transition:background-color .3s ease-out; }
+  .count-pill.cleared { background:var(--done); }
+  .count-pill.pop { animation:dc-pop .35s cubic-bezier(.25, 1, .5, 1); }
+  @keyframes dc-pop { from { transform:scale(.7); } to { transform:scale(1); } }
+  #fully-reviewed.arrived .fr-check svg { animation:dc-arrive .45s .15s cubic-bezier(.25, 1, .5, 1) both; }
+  @keyframes dc-arrive { from { transform:scale(.4) rotate(-12deg); opacity:0; }
+                         to { transform:none; opacity:1; } }
+  /* the wash fills the whole cell, divider to divider: the badge takes the
+     row's gap after it as its own right padding */
+  #fully-reviewed { padding-right:var(--tb-gap); margin-right:calc(-1 * var(--tb-gap)); }
+  #fully-reviewed.arrived { animation:dc-wash 1.6s ease-out; }
+  @keyframes dc-wash { from { background-color:var(--done-bg); } to { background-color:transparent; } }
+  @media (prefers-reduced-motion: reduce) {
+    .bar.sheen::after, .count-pill.pop, #fully-reviewed.arrived,
+    #fully-reviewed.arrived .fr-check svg { animation:none; }
+    .count-pill { transition:none; }
+  }
 
   /* ---- content ---- */
   #content { flex:1; min-width:0; overflow-y:auto; padding:0 24px; }
@@ -147,7 +194,8 @@
                 background:none;
                 cursor:pointer; color:var(--muted); opacity:.4; }
   button.mark svg { margin:0; width:18px; height:18px; }
-  button.mark:hover { color:var(--accent); opacity:1; }
+  /* dimmed at rest; a focused one would dim its focus ring too */
+  button.mark:hover, button.mark:focus-visible { color:var(--accent); opacity:1; }
   button.mark.on { color:var(--done); opacity:1; }
   /* section cell is wider than the 40px file/hunk cells (which must match each
      other since they stack); the section header stands alone above them. */
@@ -224,8 +272,12 @@
   .hunk.standalone.reviewed { border-color:var(--done-soft); outline:1px solid var(--done-soft); }
   .hunk.standalone > .hunk-head { position:sticky; top:var(--sec-h,52px); z-index:2; }
   .hunk-head { display:flex; align-items:center; gap:10px; padding:8px 12px;
-               background:#f1f8ff; cursor:pointer; }
+               background:var(--hunk-bg); cursor:pointer; }
   .hunk.reviewed > .hunk-head { background:var(--done-bg); }
+  .sec-head:hover { background:color-mix(in srgb, var(--panel) 70%, var(--bg)); }
+  .file-head:hover { background:color-mix(in srgb, var(--bg) 88%, var(--border)); }
+  .hunk-head:hover { background:color-mix(in srgb, var(--hunk-bg) 80%, var(--accent-bg)); }
+  .hunk.reviewed > .hunk-head:hover { background:color-mix(in srgb, var(--done-bg) 80%, var(--done-soft)); }
   .hunk-head .hunk-header { color:var(--muted); flex:1; min-width:0;
                             overflow-wrap:anywhere; }
   .hunk-head .file-path { flex:none; }
@@ -235,10 +287,44 @@
      diffs) is unaffected. */
   .hunk-body { overflow-x:auto; overflow-y:hidden; }
   .binary-note, .empty { padding:8px 12px; color:var(--muted); font-size:12px; }
-  .stale { flex:none; font-size:11px; color:#9a6700; background:#fff8c5;
+  /* ---- New since review: commit groups inside one section ---- */
+  .since-group { margin-bottom:40px; }
+  .since-group:last-child { margin-bottom:0; }
+  .since-head { display:flex; align-items:center; gap:10px; margin:0 0 8px;
+                padding-bottom:6px; border-bottom:1px dashed var(--border); }
+  .sha-pill { flex:none; display:inline-flex; align-items:center; gap:2px;
+              padding:1px 4px 1px 10px; border:1px solid var(--border); border-radius:999px;
+              background:transparent; }
+  .sha-pill .sha { font-size:12px; color:var(--muted); }
+  .sha-pill button.copy { display:flex; padding:2px 4px; }
+  .sha-pill button.copy svg { width:13px; height:13px; }
+  .since-head .since-title { flex:1; min-width:0; font-weight:600; overflow-wrap:anywhere; }
+  .since-group > .summary { margin:-2px 0 10px; }
+  button.commit-diff { flex:none; border:1px solid var(--border); background:var(--panel);
+                       border-radius:6px; padding:3px 8px; font-size:11px; cursor:pointer;
+                       color:var(--muted); white-space:nowrap; }
+  button.commit-diff { display:inline-flex; align-items:center; gap:5px; }
+  button.commit-diff svg { width:13px; height:13px; flex:none; }
+  button.commit-diff:hover, button.commit-diff.on { border-color:var(--accent); color:var(--accent); }
+  button.commit-diff:active, button.delta-toggle:active, button.refresh:active {
+    background:color-mix(in srgb, var(--panel) 85%, var(--border)); }
+  /* the commit's own diff: read-only, so it reads as reference, not a review item */
+  .commit-pane { margin:0 0 12px; padding:10px; border-radius:6px;
+                 background:var(--bg); border:1px dashed var(--border); }
+  .commit-pane[hidden] { display:none; }
+  .commit-pane .file { margin-bottom:8px; }
+  .commit-pane .file-head { position:static; }
+  /* set apart from the sections: it's the first thing to read on a return visit */
+  .nav-item.since { margin-bottom:20px; }
+  .nav-item.since .nav-title-row { margin-bottom:6px; }
+  .count-pill { display:inline-block; min-width:2.4em; padding:1px 9px; margin-right:7px; box-sizing:border-box;
+                border-radius:999px; background:var(--accent); color:var(--on-accent);
+                font-size:12px; font-weight:600; line-height:18px; text-align:center; }
+  .sec-head h2 .count-pill { font-size:13px; line-height:20px; vertical-align:1px; }
+  .stale { flex:none; font-size:11px; color:var(--pending); background:var(--pending-bg);
            border:1px solid rgba(212,167,44,.4); border-radius:999px; padding:1px 8px;
            text-transform:uppercase; letter-spacing:.04em; }
-  .wip { flex:none; font-size:11px; color:#0550ae; background:#ddf4ff;
+  .wip { flex:none; font-size:11px; color:#0550ae; background:var(--accent-bg);
          border:1px solid rgba(9,105,218,.35); border-radius:999px; padding:1px 8px;
          white-space:nowrap; text-transform:uppercase; letter-spacing:.04em; }
   .reconnect-overlay { position:fixed; inset:0; background:rgba(246,248,250,.7);
@@ -249,17 +335,17 @@
                    font-weight:600; box-shadow:0 4px 24px color-mix(in srgb, var(--text) 15%, transparent); }
   .reconnect-box svg { animation:spin 1s linear infinite; }
   .delta-bar { display:flex; align-items:stretch; gap:10px; padding:8px 12px;
-               background:#fff8c5; border-bottom:1px solid var(--border);
-               font-size:12px; color:#9a6700; }
+               background:var(--pending-bg); border-bottom:1px solid var(--border);
+               font-size:12px; color:var(--pending); }
   .delta-bar > span { display:flex; align-items:center; }
   button.delta-toggle { margin:-8px -12px -8px auto; align-self:stretch; display:flex;
                         align-items:center; gap:6px; padding:0 14px; border:none;
-                        border-left:1px solid color-mix(in srgb, #9a6700 30%, transparent);
+                        border-left:1px solid color-mix(in srgb, var(--pending) 30%, transparent);
                         background:none;
-                        font-size:11px; cursor:pointer; color:#9a6700;
+                        font-size:11px; cursor:pointer; color:var(--pending);
                         white-space:nowrap; }
   button.delta-toggle svg { width:17px; height:17px; flex:none; }
-  button.delta-toggle:hover { color:#5f3f00; }
+  button.delta-toggle:hover { color:var(--pending-strong); }
   .file.delta-mode > .file-body { display:none; }
   .file:not(.delta-mode) > .delta-body { display:none; }
   .collapsed > .delta-body, .collapsed > .delta-bar { display:none; }
@@ -273,7 +359,7 @@
                         background:var(--panel); color:var(--muted); cursor:pointer; }
   .view-toggle button + button { border-left:1px solid var(--border); }
   .view-toggle button:hover { color:var(--accent); }
-  .view-toggle button.on { background:var(--accent); color:#fff; }
+  .view-toggle button.on { background:var(--accent); color:var(--on-accent); }
   .file.md-rendered > .file-body, .file.md-rendered > .delta-bar,
   .file.md-rendered > .delta-body, .file:not(.md-rendered) > .md-body,
   .collapsed > .md-body { display:none; }
@@ -283,16 +369,16 @@
   .md-body .contains-task-list { list-style:none; padding-left:4px; }
   /* rich diff marks from visual-dom-diff: inline text changes are ins/del,
      whole added/removed blocks get the class on the element itself */
-  .md-body ins.vdd-added { background:#abf2bc; text-decoration:none; }
-  .md-body del.vdd-removed { background:#ffc1bc; }
-  .md-body ins.vdd-modified { background:#fff8c5; text-decoration:none; }
+  .md-body ins.vdd-added { background:var(--emph-add); text-decoration:none; }
+  .md-body del.vdd-removed { background:var(--emph-del); }
+  .md-body ins.vdd-modified { background:var(--pending-bg); text-decoration:none; }
   /* block marks: tint spills 6px into the pane's gutter with a 3px bar outside
      it, so neither shifts nor overlaps the content */
   .md-body .vdd-added:not(ins) { background:var(--add-bg);
     box-shadow:-6px 0 0 var(--add-bg), -9px 0 0 var(--done); }
   .md-body .vdd-removed:not(del) { background:var(--del-bg); text-decoration:line-through;
-    box-shadow:-6px 0 0 var(--del-bg), -9px 0 0 #cf222e; }
-  .md-body .vdd-modified:not(ins) { box-shadow:-6px 0 0 var(--panel), -9px 0 0 #d4a72c; }
+    box-shadow:-6px 0 0 var(--del-bg), -9px 0 0 var(--danger); }
+  .md-body .vdd-modified:not(ins) { box-shadow:-6px 0 0 var(--panel), -9px 0 0 var(--pending-line); }
   .md-body table { border-collapse:collapse; }
   .md-body th, .md-body td { border:1px solid var(--border); padding:4px 10px; }
   .sec.conv { border-color:rgba(9,105,218,.35); outline:1px solid rgba(9,105,218,.35); }
@@ -300,7 +386,7 @@
              font-size:13px; background:var(--panel); }
   .comment-avatar { flex:0 0 auto; width:30px; height:30px; border-radius:50%;
                     position:relative; overflow:hidden; display:flex;
-                    align-items:center; justify-content:center; color:#fff;
+                    align-items:center; justify-content:center; color:var(--on-accent);
                     font-size:12px; font-weight:600; line-height:1; user-select:none; }
   .comment-avatar.sm { width:24px; height:24px; font-size:11px; }
   .comment-avatar img { position:absolute; inset:0; width:100%; height:100%;
@@ -320,8 +406,8 @@
   .comment-tool:disabled { cursor:default; opacity:.22; }
   .comment-tool svg.fa-icon { width:15px; height:15px; vertical-align:0; }
   .comment-tool.act-delete { position:relative; }
-  .comment-tool.act-delete.danger { opacity:1; color:#cf222e;
-    background:color-mix(in srgb, #cf222e 14%, transparent); }
+  .comment-tool.act-delete.danger { opacity:1; color:var(--danger);
+    background:color-mix(in srgb, var(--danger) 14%, transparent); }
   /* two-click delete affordance: a step-hint floating just below the trash
      button (above would be clipped by the thread card's overflow:clip) */
   .del-hint { position:absolute; top:calc(100% + 6px); right:0; z-index:40;
@@ -330,10 +416,10 @@
               background:var(--panel); border:1px solid var(--border);
               box-shadow:0 4px 14px rgba(0,0,0,.16); pointer-events:none; }
   .del-hint .step.done { color:var(--done); font-weight:600; }
-  .del-hint .step.todo { color:#cf222e; font-weight:600; }
+  .del-hint .step.todo { color:var(--danger); font-weight:600; }
   .del-spin { display:inline-block; width:13px; height:13px; border-radius:50%;
-              border:2px solid color-mix(in srgb, #cf222e 28%, transparent);
-              border-top-color:#cf222e; animation:del-spin .6s linear infinite; }
+              border:2px solid color-mix(in srgb, var(--danger) 28%, transparent);
+              border-top-color:var(--danger); animation:del-spin .6s linear infinite; }
   @keyframes del-spin { to { transform:rotate(360deg); } }
   svg.fa-new-file { margin-right:2px; }
   .comment-body { overflow-wrap:anywhere; }
@@ -383,7 +469,7 @@
   .diff td.ln.commentable { position:relative; cursor:pointer; }
   .diff td.ln.commentable::after {
     content:"+"; position:absolute; top:50%; right:2px; transform:translateY(-50%);
-    width:24px; height:24px; border-radius:6px; background:var(--accent); color:#fff;
+    width:24px; height:24px; border-radius:6px; background:var(--accent); color:var(--on-accent);
     text-align:center; line-height:24px; font-weight:700; font-size:19px;
     pointer-events:none; opacity:0; transition:opacity .08s; }
   /* Reveal + lift the "+" on hover of the CELL itself, not the whole row — the
@@ -391,7 +477,7 @@
      diff row, so z-index:1 lifts the hovered cell above its z-index:auto
      neighbours while staying below the sticky file-header (z-index:2). */
   .diff td.ln.commentable:hover { z-index:1; }
-  .diff td.ln.commentable:hover::after { opacity:1; background:#0a5cc7; }
+  .diff td.ln.commentable:hover::after { opacity:1; background:var(--accent-strong); }
 
   /* ---- expandable context between hunks ---- */
   .context-lines table.diff { width:100%; }
@@ -418,11 +504,11 @@
   .compose-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:8px; }
   .compose-actions button { border-radius:6px; padding:5px 14px; font-size:12px;
                             cursor:pointer; border:1px solid var(--border); }
-  .compose-submit { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .compose-submit { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
   .compose-submit:disabled { opacity:.6; cursor:default; }
   .compose-cancel { background:var(--panel); color:var(--text); }
   .compose-hint { color:var(--muted); font-size:11px; margin-right:auto; align-self:center; }
-  .compose-error { color:#cf222e; font-size:12px; margin-top:6px; overflow-wrap:anywhere; }
+  .compose-error { color:var(--danger); font-size:12px; margin-top:6px; overflow-wrap:anywhere; }
   .comment-edit { margin-top:6px; }
 
   /* @-mention autocomplete: anchored under the composer textarea */
@@ -432,13 +518,13 @@
                   border-radius:6px; box-shadow:0 8px 24px rgba(0,0,0,.12); }
   .mention-item { display:flex; gap:8px; align-items:baseline; padding:5px 10px;
                   font-size:12px; cursor:pointer; white-space:nowrap; }
-  .mention-item.active { background:var(--accent); color:#fff; }
+  .mention-item.active { background:var(--accent); color:var(--on-accent); }
   .mention-login { font-weight:600; }
   .mention-name { color:var(--muted); overflow:hidden; text-overflow:ellipsis; }
-  .mention-item.active .mention-name { color:#fff; opacity:.85; }
+  .mention-item.active .mention-name { color:var(--on-accent); opacity:.85; }
 
   /* ---- diff table ---- */
-  table.diff { border-collapse:collapse; width:100%; }
+  table.diff { border-collapse:collapse; width:100%; line-height:20px; }
   .diff td { padding:0 8px; vertical-align:top; }
   .diff td.ln { width:1%; min-width:40px; text-align:right; color:var(--muted);
                 user-select:none; }
@@ -449,8 +535,8 @@
   .diff tr.del { background:var(--del-bg); }
   .diff tr.del td.ln { background:var(--del-ln); }
   .diff tr.meta td.code { color:var(--muted); }
-  .diff tr.add .emph { background:#abf2bc; border-radius:2px; }
-  .diff tr.del .emph { background:#ffc1bc; border-radius:2px; }
+  .diff tr.add .emph { background:var(--emph-add); border-radius:2px; }
+  .diff tr.del .emph { background:var(--emph-del); border-radius:2px; }
 
   /* ---- pygments tokens (GitHub-ish light) ---- */
   .code .k,.code .kd,.code .kn,.code .kp,.code .kr,.code .kt,.code .ow { color:#cf222e; }
@@ -462,11 +548,16 @@
   .code .nt { color:#116329; }
   .code .mi,.code .mf,.code .mh,.code .mo,.code .mb,.code .il { color:#0550ae; }
   .code .gd { color:#82071e; } .code .gi { color:#116329; }
+  #content :is(button, a, summary):focus-visible {
+    outline:2px solid var(--accent); outline-offset:-2px; }
   /* keyboard navigation */
-  #kbd-btn { display:flex; align-items:center; padding:0 4px 0 20px;
+  #kbd-btn { display:flex; align-items:center; padding:0 calc(var(--tb-gap) / 5) 0 var(--tb-gap);
              border:none; border-left:1px solid var(--border); background:none;
              cursor:pointer; color:var(--muted); }
   #kbd-btn:hover { color:var(--accent); }
+  #kbd-btn:active { color:color-mix(in srgb, var(--accent) 75%, var(--text)); }
+  #kbd-btn:focus-visible, .pr-link:focus-visible {
+    outline:2px solid var(--accent); outline-offset:-2px; color:var(--accent); }
   /* focus ring sits OUTSIDE the box (a sticky header can't paint over it) and
      wins over the .reviewed/.conv state outlines (higher specificity) via
      !important, so it's always the full 2px accent — never a hairline */
@@ -495,14 +586,14 @@
   /* local notes — private to the reviewer, never sent to GitHub */
   /* notes carry their own card outline — inline they sit in a diff-table cell,
      which the .sec-body/.file-body > .comment border rule never reaches */
-  .comment.note { background:#faf5ff; border:1px solid #8250df; border-left-width:3px;
+  .comment.note { background:var(--note-surface); border:1px solid var(--note); border-left-width:3px;
                   border-radius:6px; margin:6px 0; }
   .note-gutter { flex:0 0 auto; width:30px; height:30px; border-radius:50%;
-                 background:#efe1fb; display:flex; align-items:center;
-                 justify-content:center; color:#8250df; }
+                 background:var(--note-bg); display:flex; align-items:center;
+                 justify-content:center; color:var(--note); }
   .note-gutter svg.fa-icon { width:15px; height:15px; }
-  .note-label { color:#6639b8; }
-  .note-pill { font-size:11px; font-weight:600; color:#6639b8; background:#efe1fb;
+  .note-label { color:var(--note-strong); }
+  .note-pill { font-size:11px; font-weight:600; color:var(--note-strong); background:var(--note-bg);
                border-radius:10px; padding:1px 7px; }
   .note-meta { margin-top:6px; font-size:11px; color:var(--muted);
                font-family:'Cousine',monospace; }
@@ -512,10 +603,10 @@
   .ct-opt { border:none; background:var(--panel); color:var(--muted);
             font:inherit; font-size:12px; padding:5px 12px; cursor:pointer; }
   .ct-opt + .ct-opt { border-left:1px solid var(--border); }
-  .ct-opt.on { background:var(--accent); color:#fff; }
-  .ct-opt[data-val="note"].on { background:#8250df; }
-  .note-mode textarea:focus { outline-color:#8250df; }
-  .note-mode .compose-submit { background:#8250df; border-color:#8250df; }
+  .ct-opt.on { background:var(--accent); color:var(--on-accent); }
+  .ct-opt[data-val="note"].on { background:var(--note); }
+  .note-mode textarea:focus { outline-color:var(--note); }
+  .note-mode .compose-submit { background:var(--note); border-color:var(--note); }
   /* comment-count badge on collapsed section/file/hunk headers */
   .comment-badge { display:inline-flex; align-items:center; gap:4px; flex:none;
                    font-size:11px; font-weight:600; color:var(--accent);
@@ -1261,6 +1352,8 @@ function wipBadge(path) {
 const hunkKey = (file, h) => 'hunk:' + file + ':' + h.id;
 const fileKey = f => 'file:' + f + ':' + ((DATA.files[f] || {}).hash || '');
 const fileHunks = f => (DATA.files[f] || {}).hunks || [];
+// The "New since review" pseudo-section, when there is anything new (see build).
+let SINCE = null;
 const findHunk = e => fileHunks(e.file).find(x => x.index === e.index);
 // A file counts as reviewed when every one of its hunks is covered.
 const fileReviewed = path => {
@@ -1346,9 +1439,9 @@ function ghFileLink(path) {
   return a;
 }
 
-function copyBtn(path) {
+function copyBtn(path, title = 'Copy file path') {
   const b = el('button', 'copy');
-  b.title = 'Copy file path';
+  b.title = title;
   b.innerHTML = FA_COPY;
   b.onclick = ev => {
     ev.stopPropagation();
@@ -1376,7 +1469,9 @@ function ensureFile(path) {
       .then(r => r.json())
       .then(d => {
         document.querySelectorAll('.hunk-body').forEach(b => {
-          if (b.dataset.hunkFile !== path) return;
+          // a changes-since-review body carries the file but no hunk id: it
+          // was rendered from the review delta, not this payload
+          if (b.dataset.hunkFile !== path || !b.dataset.hunkId) return;
           const h = d.hunks.find(x => x.id === b.dataset.hunkId);
           if (h) {
             b.innerHTML = h.html;
@@ -1875,6 +1970,124 @@ function mdDom(html) {
   return root;
 }
 
+// ---- New since review ---------------------------------------------------
+// Files that changed after their review finished (server: since_review),
+// grouped by the commit that last changed them. Each file is the same
+// fileBlock a section renders, with the same marks, so finishing a file here
+// finishes it in its section too.
+function sinceGroups() {
+  const s = DATA.since;
+  if (!s) return [];
+  const groups = s.commits.map(c => ({ sha: c.sha, title: c.subject, files: c.files }));
+  if (s.uncommitted.length) groups.push({ title: 'Uncommitted changes', files: s.uncommitted });
+  if (s.rewritten.length) groups.push({
+    title: 'History rewritten since your review', files: s.rewritten,
+    note: 'The commits you reviewed are gone (a rebase or force-push), so these '
+        + 'files can’t be placed under a commit. Each still shows what changed '
+        + 'since your review.' });
+  if (s.other.length) groups.push({
+    title: 'Changed without a branch commit', files: s.other,
+    note: 'No commit since your review touched these. Usually the merge base '
+        + 'moved, after a merge from ' + DATA.target + '.' });
+  return groups;
+}
+
+// "3 new commits", the count in a pill. Without a commit (only uncommitted or
+// rewritten files) there's no count to show.
+function sinceTitle(into, groups) {
+  const n = groups.filter(g => g.sha).length;
+  if (!n) { into.textContent = 'New since review'; return; }
+  into.textContent = '';
+  into.append(el('span', 'count-pill', String(n)), n === 1 ? 'new commit' : 'new commits');
+}
+
+function sinceBlock(sec, groups) {
+  const wrap = el('section', 'sec since');
+  wrap.id = 'sec-' + sec.id;
+  const head = el('div', 'sec-head');
+  const h2 = el('h2');
+  sinceTitle(h2, groups);
+  head.append(h2);
+  const n = sec.files.length;
+  head.append(el('span', 'muted', n + (n === 1 ? ' file' : ' files')));
+  const body = el('div', 'sec-body');
+  body.append(el('p', 'summary', 'Files that changed after you finished reviewing '
+    + 'them, under the commit that changed them last. A file you marked whole '
+    + 'shows only what is new since then. Marks here are the same marks as in '
+    + 'the sections below.'));
+  groups.forEach(g => body.append(sinceGroup(g)));
+  wrap.append(head, body);
+  collapsible(wrap, head);
+  return wrap;
+}
+
+function sinceGroup(g) {
+  const div = el('div', 'since-group');
+  const head = el('div', 'since-head');
+  if (g.sha) {
+    const pill = el('span', 'sha-pill');
+    pill.append(el('code', 'sha', g.sha.slice(0, 7)), copyBtn(g.sha, 'Copy commit SHA'));
+    head.append(pill);
+  }
+  head.append(el('span', 'since-title', g.title));
+  div.append(head);
+  if (g.note) div.append(el('p', 'summary', g.note));
+  if (g.sha) {
+    const btn = el('button', 'commit-diff');
+    btn.type = 'button';
+    const label = el('span', '', 'Show this commit’s diff');
+    btn.innerHTML = FA_DIFF;
+    btn.append(label);
+    const pane = el('div', 'commit-pane');
+    pane.hidden = true;
+    btn.onclick = () => {
+      pane.hidden = !pane.hidden;
+      btn.classList.toggle('on', !pane.hidden);
+      label.textContent = pane.hidden ? 'Show this commit’s diff' : 'Hide this commit’s diff';
+      if (!pane.hidden && !pane.dataset.loaded) loadCommitDiff(pane, g.sha);
+    };
+    head.append(btn);
+    div.append(pane);
+  }
+  g.files.forEach(f => div.append(fileBlock(f)));
+  return div;
+}
+
+// A commit's own diff, for reading the author's steps. No marks and no
+// data-key: it is reference, so the j/k checklist skips it.
+function loadCommitDiff(pane, sha) {
+  pane.dataset.loaded = '1';
+  pane.innerHTML = '<div class="empty">Loading the commit’s diff…</div>';
+  api('/api/commitdiff?sha=' + encodeURIComponent(sha))
+    .then(r => r.ok ? r.json() : Promise.reject())
+    .then(d => {
+      pane.innerHTML = '';
+      if (!d.files.length) pane.append(el('div', 'empty', 'This commit changes no files.'));
+      d.files.forEach(f => {
+        const file = el('div', 'file');
+        const head = el('div', 'file-head');
+        head.append(el('code', 'file-path', f.path));
+        const body = el('div', 'file-body');
+        f.hunks.forEach(h => {
+          const hunk = el('div', 'hunk');
+          const hh = el('div', 'hunk-head');
+          hh.append(el('code', 'hunk-header', h.header));
+          const hb = el('div', 'hunk-body');
+          hb.innerHTML = h.html;
+          hunk.append(hh, hb);
+          body.append(hunk);
+        });
+        file.append(head, body);
+        collapsible(file, head);
+        pane.append(file);
+      });
+    })
+    .catch(() => {
+      delete pane.dataset.loaded;
+      pane.innerHTML = '<div class="empty">Couldn’t load this commit’s diff.</div>';
+    });
+}
+
 function sectionBlock(sec) {
   const key = 'section:' + sec.id;
   const wrap = el('section', 'sec');
@@ -1971,13 +2184,28 @@ function renderTree(node, sec, wrap, depth) {
     item.append(el('span', 'nf-name', f.name));
     item.insertAdjacentHTML('beforeend', FA_CHECK);
     item.onclick = ev => { ev.stopPropagation(); jumpToFile(sec.id, f.path); };
+    keyActivate(item);
     wrap.append(item);
   }
+}
+
+// Enter/Space on a focused nav row does what a click does. The rows are
+// links with no href (block content inside), so they opt into focus here.
+function keyActivate(n) {
+  n.tabIndex = 0;
+  n.setAttribute('role', 'button');
+  n.addEventListener('keydown', ev => {
+    if (ev.target !== n || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+    ev.preventDefault();
+    n.click();
+  });
 }
 
 function navItem(sec) {
   const a = el('a', 'nav-item');
   a.dataset.navFor = 'section:' + sec.id;
+  keyActivate(a);
+  a.setAttribute('aria-expanded', 'false');
   const t = el('div', 't', sec.title);
   const row = el('div', 'nav-title-row');
   row.append(t);
@@ -2000,14 +2228,43 @@ function navItem(sec) {
   a.onclick = () => {
     // accordion: opening this section's file list closes any other open one
     const opening = !a.classList.contains('files-open');
-    document.querySelectorAll('.nav-item.files-open')
-      .forEach(n => n.classList.remove('files-open'));
+    document.querySelectorAll('.nav-item.files-open').forEach(n => {
+      n.classList.remove('files-open');
+      n.setAttribute('aria-expanded', 'false');
+    });
     if (opening) a.classList.add('files-open');
+    a.setAttribute('aria-expanded', String(opening));
     const s = document.getElementById('sec-' + sec.id);
     s.classList.remove('collapsed');
     s.scrollIntoView();
   };
   return a;
+}
+
+// Whether each thing was finished as of the last applyState. A moment plays
+// only on the change from not-finished to finished made in this session, so a
+// reload of a finished review stays quiet.
+const finished = new Map();
+function justFinished(key, now) {
+  const was = finished.get(key);
+  finished.set(key, now);
+  return was === false && now;
+}
+
+// Restart a one-shot animation class (a second finish replays it).
+function replay(node, cls) {
+  if (!node) return;
+  node.classList.remove(cls);
+  void node.offsetWidth;
+  node.classList.add(cls);
+  // a child's animation bubbles up too (the badge's check ends first); wait
+  // for the node's own, which is the longest
+  const done = ev => {
+    if (ev.target !== node) return;
+    node.classList.remove(cls);
+    node.removeEventListener('animationend', done);
+  };
+  node.addEventListener('animationend', done);
 }
 
 function applyState() {
@@ -2026,18 +2283,42 @@ function applyState() {
     if (!item) return;
     item.classList.toggle('done', !!state['section:' + sec.id]);
     $('.prog', item).textContent = done + '/' + entries.length;
-    $('.bar i', item).style.width = entries.length ? (100 * done / entries.length) + '%' : '0';
+    $('.bar i', item).style.transform = 'scaleX(' + (entries.length ? done / entries.length : 0) + ')';
+    if (justFinished('section:' + sec.id, entries.length > 0 && done === entries.length))
+      replay($('.bar', item), 'sheen');
   });
+  if (SINCE) {
+    // its marks are the sections' marks, so it stays out of the overall count
+    const entries = coverEntries(SINCE);
+    const done = entries.filter(en => en.covered).length;
+    const item = document.querySelector('[data-nav-for="section:_since"]');
+    const cleared = entries.length > 0 && done === entries.length;
+    item.classList.toggle('done', cleared);
+    $('.prog', item).textContent = done + '/' + entries.length;
+    $('.bar i', item).style.transform = 'scaleX(' + (entries.length ? done / entries.length : 0) + ')';
+    // caught up on everything that landed since the review: the pill goes green
+    const pills = document.querySelectorAll('.count-pill');
+    pills.forEach(p => p.classList.toggle('cleared', cleared));
+    if (justFinished('_since', cleared)) {
+      replay($('.bar', item), 'sheen');
+      pills.forEach(p => replay(p, 'pop'));
+    }
+  }
   const doneAll = [...overall.values()].filter(Boolean).length;
   $('#overall').textContent = doneAll + ' of ' + overall.size + ' hunks reviewed';
   const badge = $('#fully-reviewed');
   const done = branchFullyReviewed(state);
   if (!badge.dataset.init) {  // build once so the width transition survives updates
     badge.dataset.init = '1';
-    badge.innerHTML = '<span class="fr-label">In Review</span>'
-                    + '<span class="fr-check">' + FA_CHECK + '</span>';
+    badge.innerHTML = '<span class="fr-label" aria-hidden="true">In Review</span>'
+                    + '<span class="fr-check" aria-hidden="true">' + FA_CHECK + '</span>';
+    badge.setAttribute('role', 'status');
   }
   badge.classList.toggle('on', done);
+  if (justFinished('fully-reviewed', done)) replay(badge, 'arrived');
+  // the label stays in the DOM (collapsed) once done, so say the state outright
+  badge.setAttribute('aria-label', done ? 'Fully reviewed' : 'In review');
+  badge.title = done ? 'Every changed file is sectioned and every hunk reviewed' : '';
 }
 
 // Fully reviewed = the changed-file list matches sections.json (the server
@@ -2067,6 +2348,18 @@ function build() {
     a.target = '_blank';
     $('.tb-right').append(a);
   }
+  const groups = sinceGroups();
+  if (groups.length) {
+    SINCE = { id: '_since', title: 'New since review',
+              files: [...new Set(groups.flatMap(g => g.files))] };
+    const item = navItem(SINCE);
+    item.classList.add('since');
+    sinceTitle($('.t', item), groups);
+    const files = SINCE.files.length;
+    $('.dots', item).replaceWith(el('span', '', files + (files === 1 ? ' file' : ' files')));
+    $('#sections-nav').append(item);
+    $('#content').append(sinceBlock(SINCE, groups));
+  }
   DATA.sections.forEach(sec => {
     $('#sections-nav').append(navItem(sec));
     $('#content').append(sectionBlock(sec));
@@ -2076,7 +2369,8 @@ function build() {
     const wrap = el('section', 'sec conv collapsed');
     const head = el('div', 'sec-head');
     head.append(el('h2', '', 'PR #' + cm.pr + ' conversation'));
-    head.append(el('span', 'muted', cm.conversation.length + ' comments'));
+    const nc = cm.conversation.length;
+    head.append(el('span', 'muted', nc + (nc === 1 ? ' comment' : ' comments')));
     // refresh comments lives with the comments now, not the top bar
     const btn = el('button', 'refresh');
     btn.innerHTML = FA_REFRESH;

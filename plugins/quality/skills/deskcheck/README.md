@@ -29,6 +29,14 @@ Built 2026-07-22 → 2026-07-24.
   toggle to the full diff). Marks that predate snapshots are reconstructed
   from git history by matching the mark's content-hash fingerprint against
   branch commits. Byte-identical content that merely moved says so.
+- **New since review** — when commits land after a review, a view at the top
+  lists every file that changed after its review finished, grouped under the
+  commit that changed it last (oldest commit first), then uncommitted edits.
+  Each file is the same block the sections render, with the same marks, so a
+  whole-file mark shows only the delta. A "Show this commit's diff" toggle
+  shows a commit's own changes, read-only. A file's review point (branch HEAD
+  + its diff hash) is recorded when its last hunk becomes covered; a rebase
+  that drops that commit moves the file to a "History rewritten" group.
 - **Persistence & resume** — everything lives in
   `~/.deskcheck/<repo>/<branch>/` (sqlite + sections.json + comments.json).
   Kill anything, rerun the skill, resume with all marks intact.

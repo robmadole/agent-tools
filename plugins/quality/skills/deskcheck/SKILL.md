@@ -230,6 +230,14 @@ on the next reload, and existing marks survive because keys are
 content-addressed. Brand-new files must be `git add`ed (or `git add -N`) to
 show up at all — `git diff` can't see untracked files.
 
+Once the reviewer has finished some files, later commits also show up in a
+**"New since review"** view at the top of the page: each file whose diff
+changed after its review finished, under the commit that changed it last,
+plus uncommitted edits. It's built from marks alone (`review_points` in
+`review.db`, recorded when a file's last hunk is covered), so there is
+nothing to fold in for it. Mention it when the user comes back to a review
+after new commits.
+
 The reverse direction needs no signal: a sectioned file that stops differing
 from the target (reverted, or its change landed upstream) renders as a grayed
 "no longer in diff" row and counts for nothing. Clean these with

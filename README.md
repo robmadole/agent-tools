@@ -49,7 +49,7 @@ Tools for reviewing code quality.
 
 | Skill | Description |
 |-------|-------------|
-| **deskcheck** | Local, interactive PR review: splits a branch diff into sections and serves a web UI with resumable per-section "reviewed" state. |
+| **deskcheck** | Local, interactive PR review: splits a branch diff into sections and serves a web UI with resumable per-section "reviewed" state. Commits that land after you review show up in a "New since review" view, grouped by commit. |
 
 ### humanity
 

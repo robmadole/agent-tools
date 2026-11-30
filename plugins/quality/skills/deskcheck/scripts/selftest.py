@@ -384,8 +384,119 @@ def main():
         'moved hunk served stale cached line numbers'
 
     httpd.shutdown()
+    since_review_check(tmp)
     shutil.rmtree(tmp)
     print('PASS')
+
+
+def since_review_check(tmp):
+    """New since review: files that changed after their review finished,
+    grouped by the commit that last changed them."""
+    import argparse
+    from render_diff import file_hunks
+    repo, ws = tmp / 'since', tmp / 'since-ws'
+    repo.mkdir(), ws.mkdir()
+    sh(repo, 'git', 'init', '-q', '-b', 'main')
+    sh(repo, 'git', 'config', 'user.email', 't@t')
+    sh(repo, 'git', 'config', 'user.name', 't')
+    lines = ''.join(f'line {i}\n' for i in range(30))
+    for f in ('a.py', 'b.py', 'c.py'):
+        (repo / f).write_text(lines)
+    sh(repo, 'git', 'add', '.')
+    sh(repo, 'git', 'commit', '-qm', 'init')
+    sh(repo, 'git', 'checkout', '-qb', 'feature')
+
+    def edit(f, old, new):
+        (repo / f).write_text((repo / f).read_text().replace(old, new))
+
+    def commit(msg):
+        sh(repo, 'git', 'add', '-A')
+        sh(repo, 'git', 'commit', '-qm', msg)
+        return subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=repo, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    for f in ('a.py', 'b.py', 'c.py'):
+        edit(f, 'line 3\n', 'line three\n')
+    commit('first round')
+    (ws / 'sections.json').write_text(json.dumps({'title': 'since', 'sections': [
+        {'id': 's', 'title': 'All', 'difficulty': 2,
+         'files': ['a.py', 'b.py', 'c.py']}]}))
+    srv.Handler.args = argparse.Namespace(workspace=str(ws), repo=str(repo), target='main')
+    srv.Handler.con = srv.open_db(ws)
+    srv.Handler.base = srv.merge_base(str(repo), 'main')
+    httpd = srv.ThreadingHTTPServer(('127.0.0.1', 0), srv.Handler)
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+    def get(path):
+        return urllib.request.urlopen(f'http://127.0.0.1:{port}{path}').read().decode()
+
+    def toggle(key):
+        req = urllib.request.Request(
+            f'http://127.0.0.1:{port}/api/toggle', data=json.dumps({'key': key}).encode(),
+            headers={'Content-Type': 'application/json'})
+        urllib.request.urlopen(req).read()
+
+    def since():
+        page = get('/')
+        return json.loads(page.split('const DATA = ', 1)[1].split(';\n', 1)[0])['since']
+
+    assert since() is None, 'nothing reviewed yet: no view'
+    hunks = lambda f: file_hunks(str(repo), 'main', f)
+    toggle(f'file:a.py:{srv.file_hash(hunks("a.py"))}')    # a: whole-file mark
+    toggle(f'hunk:b.py:{hunks("b.py")[0]["id"]}')           # b: its only hunk
+    # c is never reviewed
+    s = since()
+    assert s == {'commits': [], 'uncommitted': [], 'rewritten': [], 'other': []}, s
+
+    edit('a.py', 'line 20\n', 'line twenty\n')
+    tweak = commit('tweak a')
+    edit('c.py', 'line 20\n', 'line twenty\n')
+    (repo / 'd.py').write_text('new\n')
+    more = commit('touch c, add d')
+    edit('b.py', 'line 25\n', 'line 25 edited\n')          # uncommitted
+    s = since()
+    assert [c['sha'] for c in s['commits']] == [tweak, more], s
+    assert s['commits'][0] == {'sha': tweak, 'subject': 'tweak a', 'files': ['a.py']}, s
+    assert s['commits'][1]['files'] == ['c.py', 'd.py'], s
+    assert s['uncommitted'] == ['b.py'], s
+
+    # a commit's own diff: just that commit's change, read-only
+    cd = json.loads(get(f'/api/commitdiff?sha={tweak}'))
+    assert [f['path'] for f in cd['files']] == ['a.py'], cd
+    assert 'twenty' in cd['files'][0]['hunks'][0]['html'], cd
+    try:
+        get('/api/commitdiff?sha=' + srv.Handler.base)
+        assert False, 'the merge base is not a branch commit'
+    except urllib.error.HTTPError as e:
+        assert e.code == 404
+
+    # finishing a file again moves its point: it leaves the view on reload
+    toggle(f'file:a.py:{srv.file_hash(hunks("a.py"))}')
+    s = since()
+    assert s['commits'][0]['sha'] == more and 'a.py' not in str(s['commits']), s
+
+    # a merge from the target is not a commit to review
+    sh(repo, 'git', 'stash', '-q')
+    sh(repo, 'git', 'checkout', '-q', 'main')
+    (repo / 'e.py').write_text('upstream\n')
+    commit('upstream change')
+    sh(repo, 'git', 'checkout', '-q', 'feature')
+    sh(repo, 'git', 'merge', '-q', '--no-edit', 'main')
+    sh(repo, 'git', 'stash', 'pop', '-q')
+    s = since()
+    assert all('Merge' not in c['subject'] for c in s['commits']), s
+    assert 'e.py' not in str(s), 'upstream file is not in the branch diff'
+
+    # history rewritten under the review points: no commit to pin them to
+    sh(repo, 'git', 'checkout', '-q', '.')
+    sh(repo, 'git', 'reset', '-q', '--hard', 'main')
+    edit('a.py', 'line 5\n', 'line five\n')
+    edit('b.py', 'line 5\n', 'line five\n')
+    commit('rewritten')
+    s = since()
+    assert s['rewritten'] == ['a.py', 'b.py'] and not s['commits'], s
+    httpd.shutdown()
 
 
 if __name__ == '__main__':

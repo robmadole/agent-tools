@@ -241,7 +241,12 @@ def _side(repo, base, path, ref, keep):
 def multi_file_hunks(repo, target, paths, base=None):
     """file_hunks() for many paths via ONE git subprocess (page-build fast path)."""
     base = base or merge_base(repo, target)
-    diff = _git(repo, 'diff', '--no-color', base, '--', *paths)
+    chunks = split_files(_git(repo, 'diff', '--no-color', base, '--', *paths))
+    return {p: _diff_entries(chunks.get(p, ''), p) for p in paths}
+
+
+def split_files(diff):
+    """Cut a many-file diff into {path: that file's diff text}."""
     chunks, cur = {}, None
     for line in diff.splitlines():
         if line.startswith('diff --git '):
@@ -250,7 +255,7 @@ def multi_file_hunks(repo, target, paths, base=None):
             chunks[cur] = [line]
         elif cur is not None:
             chunks[cur].append(line)
-    return {p: _diff_entries('\n'.join(chunks.get(p, [])), p) for p in paths}
+    return {p: '\n'.join(lines) for p, lines in chunks.items()}
 
 
 def hunk_html(entry, lexer):
