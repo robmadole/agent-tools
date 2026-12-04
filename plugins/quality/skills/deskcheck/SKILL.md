@@ -271,11 +271,12 @@ single `DRIFT_DETECTED: N unsectioned file(s): <paths>` line **and keeps
 serving** — it never dies, and the user's browser stays live. It also prints a
 `PRIVATE_NOTE_ADDED` / `PRIVATE_NOTE_EDITED` / `PRIVATE_NOTE_DELETED` line (each
 `note #<id> at <path>:<line>`) the instant the reviewer saves, changes, or
-removes a private note. Start a **persistent Monitor** on the server's output
-file so all of them reach you the moment they happen:
+removes a private note, and a `REVIEWER_MESSAGE: {json}` line when the reviewer
+sends you a message from the `:` dialog. Start a **persistent Monitor** on the
+server's output file so all of them reach you the moment they happen:
 
 ```bash
-tail -f <server-task-output-file> | grep -E --line-buffered 'DRIFT_DETECTED|PRIVATE_NOTE_'
+tail -f <server-task-output-file> | grep -E --line-buffered 'DRIFT_DETECTED|PRIVATE_NOTE_|REVIEWER_MESSAGE'
 ```
 
 A `DRIFT_DETECTED` line is your cue to read the listed paths, fold them into
@@ -289,6 +290,14 @@ or `EDITED`, read the current note with `scripts/notes.py … list`, act on it,
 and `resolve` it — the **Local notes** flow you'd otherwise run on resume, now
 without waiting for a resume or a ping. On `DELETED` the reviewer withdrew it: if
 you hadn't acted yet, just drop it (there's nothing left to resolve).
+
+A `REVIEWER_MESSAGE` line is the reviewer talking to you directly, not pinned
+to a line. The JSON holds `body` and `context` — the `section`, `file` and
+`hunk` header they had keyboard-focused, any of which may be missing (an empty
+`context` means nothing was focused). Treat it like a message typed into this
+conversation: answer or act on it, using `context` to know what "this" means.
+Nothing is stored server-side; the Monitor event is the only copy, so there is
+nothing to resolve.
 
 A branch under active development trips this again and again; frequent drift is
 the churn this exists to surface, never a reason to stop watching. **Keep the
@@ -421,7 +430,9 @@ GraphQL mutation, refreshes comments, and reloads.
 shortcuts panel. The keys walk one top-to-bottom checklist: a file's hunks,
 then the file, then the next file, and once a section's files are done, the
 section. `j`/`k` go to the next/previous item not yet reviewed, `m` marks the
-focused item reviewed and goes to the next, `Esc` closes the panel or clears
+focused item reviewed and goes to the next, `Space`/`Shift+Space` scroll the
+diff pane half a page down/up, `:` opens a centered dialog to send Claude a
+message (see `REVIEWER_MESSAGE`, §4), `Esc` closes the panel or clears
 focus. The focused item gets a highlight outline and is expanded if it was
 collapsed; keys are ignored while typing in a comment composer.
 

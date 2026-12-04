@@ -135,6 +135,22 @@ def add_note(con, req):
     return 200, {'ok': True, 'note': note}
 
 
+def send_message(req):
+    """Pass a free-floating message from the reviewer (the `:` dialog) to the
+    agent. Fire-and-forget: nothing is stored, the agent keeps its own copy.
+    The whole message rides on one stdout line, JSON-encoded so a multiline
+    body can't split it, for the same Monitor that watches drift and notes."""
+    body = (req.get('body') or '').strip()
+    if not body:
+        return 400, {'ok': False, 'detail': 'message needs a body'}
+    ctx = req.get('context')
+    ctx = {k: v for k, v in ctx.items() if k in ('section', 'file', 'hunk')
+           and isinstance(v, str) and v} if isinstance(ctx, dict) else {}
+    print('REVIEWER_MESSAGE: ' + json.dumps({'body': body, 'context': ctx}),
+          flush=True)
+    return 200, {'ok': True}
+
+
 def edit_note(con, req):
     nid, body = req.get('id'), (req.get('body') or '').strip()
     if not isinstance(nid, int) or not body:
@@ -947,6 +963,16 @@ class Handler(BaseHTTPRequestHandler):
                   '/api/delete-comment': delete_comment,
                   '/api/resolve-thread': resolve_thread}[self.path]
             code, resp = fn(self.args, req)
+            self._send(code, json.dumps(resp).encode(), 'application/json')
+            return
+        if self.path == '/api/message':
+            try:
+                n = int(self.headers.get('Content-Length', 0))
+                req = json.loads(self.rfile.read(n))
+            except Exception:
+                self._send(400, b'bad request')
+                return
+            code, resp = send_message(req)
             self._send(code, json.dumps(resp).encode(), 'application/json')
             return
         if self.path in ('/api/add-note', '/api/edit-note', '/api/delete-note'):

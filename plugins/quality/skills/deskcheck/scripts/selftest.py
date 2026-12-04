@@ -313,6 +313,23 @@ def main():
     assert idx[10] == {'resolved': True, 'thread_id': 'T1'}, idx
     assert idx[11]['thread_id'] == 'T1' and idx[20] == {'resolved': False, 'thread_id': 'T2'}, idx
 
+    # `:` dialog: one REVIEWER_MESSAGE line carrying JSON, so a multiline body
+    # stays on one line; unknown context keys are dropped, empty body rejected
+    import io
+    from contextlib import redirect_stdout
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code, _ = srv.send_message({'body': 'why\nthis?', 'context': {
+            'file': 'a.py', 'hunk': '@@ -1 +1 @@', 'bogus': 'x', 'section': 3}})
+    out = buf.getvalue()
+    assert code == 200 and out.count('\n') == 1 and out.startswith('REVIEWER_MESSAGE: '), out
+    assert json.loads(out.split(': ', 1)[1]) == {
+        'body': 'why\nthis?', 'context': {'file': 'a.py', 'hunk': '@@ -1 +1 @@'}}, out
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code, _ = srv.send_message({'body': '   '})
+    assert code == 400 and buf.getvalue() == '', (code, buf.getvalue())
+
     # note signals: add/edit/delete each emit one PRIVATE_NOTE_* stdout line;
     # rejected/no-op calls stay silent
     import io

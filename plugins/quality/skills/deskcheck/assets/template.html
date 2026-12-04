@@ -559,8 +559,13 @@
              cursor:pointer; color:var(--muted); }
   #kbd-btn:hover { color:var(--accent); }
   #kbd-btn:active { color:color-mix(in srgb, var(--accent) 75%, var(--text)); }
-  #kbd-btn:focus-visible, .pr-link:focus-visible {
+  .pr-link:focus-visible {
     outline:2px solid var(--accent); outline-offset:-2px; color:var(--accent); }
+  /* the button runs the header's full height into the window corner, so a ring
+     on it gets clipped; ring the icon instead */
+  #kbd-btn:focus-visible { outline:none; color:var(--accent); }
+  #kbd-btn:focus-visible .fa-icon { outline:2px solid var(--accent); outline-offset:5px;
+                                    border-radius:4px; }
   /* focus ring sits OUTSIDE the box (a sticky header can't paint over it) and
      wins over the .reviewed/.conv state outlines (higher specificity) via
      !important, so it's always the full 2px accent — never a hairline */
@@ -585,6 +590,42 @@
                      border-bottom-width:2px; border-radius:5px; padding:2px 7px;
                      color:var(--text); }
   #kbd-overlay .kbd-hint { margin-top:16px; font-size:12px; color:var(--muted); }
+  /* `:` message-to-Claude dialog: rides the kbd overlay's backdrop, note theme */
+  #msg-overlay { position:fixed; inset:0; z-index:50; display:none;
+                 align-items:center; justify-content:center;
+                 background:color-mix(in srgb, var(--text) 45%, transparent); }
+  #msg-overlay.open { display:flex; }
+  #msg-overlay .msg-panel { background:var(--panel); border:1px solid var(--note);
+                 border-radius:10px; padding:18px 20px 16px; width:min(560px, 92vw);
+                 box-shadow:0 12px 32px -8px color-mix(in srgb, var(--note-strong) 30%, transparent),
+                            0 2px 6px color-mix(in srgb, var(--text) 10%, transparent); }
+  #msg-overlay.open .msg-panel { animation:msg-in .22s cubic-bezier(.16,1,.3,1); }
+  @keyframes msg-in { from { opacity:0; transform:translateY(8px) scale(.985); } }
+  @media (prefers-reduced-motion: reduce) { #msg-overlay.open .msg-panel { animation:none; } }
+  #msg-overlay h2 { margin:0 0 6px; font-size:15px; display:flex; align-items:center;
+                    flex-wrap:wrap; gap:8px; }
+  /* what the message is about: section in plain text, file and hunk as code;
+     wraps rather than truncating, so a long path never hides the hunk */
+  #msg-overlay .msg-about { font-size:12px; line-height:1.6; color:var(--muted);
+                 margin-bottom:12px; overflow-wrap:anywhere; }
+  #msg-overlay .msg-about b { font-weight:600; color:var(--note-strong); }
+  #msg-overlay .msg-about code { color:var(--text); }
+  #msg-overlay .msg-about .hunk-ref { white-space:nowrap; }
+  #msg-overlay .msg-about .sep { margin:0 6px; color:var(--border); }
+  #msg-overlay .compose { padding:0; background:none; }
+  #msg-overlay textarea { min-height:120px; }
+  #msg-overlay textarea:focus { outline-color:var(--note); }
+  #msg-overlay textarea::placeholder { color:var(--muted); }
+  #msg-overlay .compose-submit { background:var(--note); border-color:var(--note); }
+  #msg-overlay .compose-submit:hover:not(:disabled) { background:var(--note-strong);
+                 border-color:var(--note-strong); }
+  #msg-overlay :is(button, textarea):focus-visible { outline:2px solid var(--note);
+                 outline-offset:2px; }
+  #msg-toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:60;
+               background:var(--note-strong); color:#fff; font-size:13px; padding:8px 16px;
+               border-radius:8px; opacity:0; transition:opacity .2s; pointer-events:none;
+               box-shadow:0 6px 18px -6px color-mix(in srgb, var(--note-strong) 55%, transparent); }
+  #msg-toast.show { opacity:1; }
 
   /* local notes — private to the reviewer, never sent to GitHub */
   /* notes carry their own card outline — inline they sit in a diff-table cell,
@@ -666,12 +707,22 @@
       <dt><kbd>j</kbd></dt><dd>Next thing to check off</dd>
       <dt><kbd>k</kbd></dt><dd>Previous thing to check off</dd>
       <dt><kbd>m</kbd></dt><dd>Mark it reviewed &amp; go to the next</dd>
+      <dt><kbd>Space</kbd></dt><dd>Scroll down half a page</dd>
+      <dt><kbd>Shift</kbd> <kbd>Space</kbd></dt><dd>Scroll up half a page</dd>
+      <dt><kbd>:</kbd></dt><dd>Send Claude a message</dd>
       <dt><kbd>?</kbd></dt><dd>Toggle this help</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close help / clear focus</dd>
     </dl>
     <div class="kbd-hint">Esc or click outside to close</div>
   </div>
 </div>
+<div id="msg-overlay">
+  <div class="msg-panel" role="dialog" aria-modal="true" aria-labelledby="msg-title">
+    <h2 id="msg-title">Message Claude <span class="note-pill">not posted to GitHub</span></h2>
+    <div class="msg-about"></div>
+  </div>
+</div>
+<div id="msg-toast" role="status"></div>
 <script src="/assets/visual-dom-diff.js"></script>
 <script>
 const DATA = __DATA__;
@@ -1081,10 +1132,16 @@ function attachMentions(ta) {
 
 // Shared compose widget: a textarea + Cancel/Comment, Cmd/Ctrl+Enter to submit,
 // Esc to cancel. onSubmit(body) may throw to surface an inline error.
-function composeBox({ submitLabel, value, onSubmit, onCancel }) {
+// onInput(text) sees every edit (to keep a draft); mentions:false skips the
+// @-autocomplete where there's no GitHub audience.
+function composeBox({ submitLabel, busyLabel, value, placeholder, label, mentions = true,
+                      onSubmit, onCancel, onInput }) {
   const box = el('div', 'compose');
   const ta = el('textarea');
   if (value) ta.value = value;
+  if (placeholder) ta.placeholder = placeholder;
+  if (label) ta.setAttribute('aria-label', label);
+  if (onInput) ta.addEventListener('input', () => onInput(ta.value));
   const bar = el('div', 'compose-actions');
   bar.append(el('span', 'compose-hint', '⌘/Ctrl+Enter'));
   const cancel = el('button', 'compose-cancel', 'Cancel');
@@ -1095,7 +1152,7 @@ function composeBox({ submitLabel, value, onSubmit, onCancel }) {
     if (!val) return;
     submit.disabled = true;
     const label = submit.textContent;
-    submit.textContent = 'Posting…';
+    submit.textContent = busyLabel || 'Posting…';
     box.querySelector('.compose-error')?.remove();
     try {
       await onSubmit(val);
@@ -1112,7 +1169,7 @@ function composeBox({ submitLabel, value, onSubmit, onCancel }) {
   });
   bar.append(cancel, submit);
   box.append(ta, bar);
-  attachMentions(ta);
+  if (mentions) attachMentions(ta);
   setTimeout(() => {
     ta.focus();
     if (value) ta.setSelectionRange(value.length, value.length);  // cursor at end
@@ -2559,14 +2616,117 @@ async function markCurrent() {
 
 function toggleKbdHelp(force) { $('#kbd-overlay').classList.toggle('open', force); }
 
+// ---- `:` message to Claude -----------------------------------------------
+// A note that isn't pinned to a line: the server prints it on one stdout line
+// (REVIEWER_MESSAGE) for the agent's Monitor and stores nothing. The keyboard-
+// focused item, if any, rides along so "why is this here?" needs no file name.
+function focusContext() {
+  const n = kbdFocus;
+  if (!n) return {};
+  const ctx = {};
+  const secEl = n.closest('[data-key^="section:"]');
+  if (secEl) {
+    const sec = DATA.sections.find(s => 'section:' + s.id === secEl.dataset.key);
+    if (sec) ctx.section = sec.title;
+  }
+  const key = n.dataset.key || '';
+  const cut = key.lastIndexOf(':');
+  if (/^(file|hunk):/.test(key) && cut > 5) ctx.file = key.slice(5, cut);
+  if (key.startsWith('hunk:')) {
+    const h = fileHunks(ctx.file).find(x => String(x.id) === key.slice(cut + 1));
+    if (h) ctx.hunk = h.header;
+  }
+  return ctx;
+}
+
+let msgToastTimer = null;
+function msgToast(text) {
+  const t = $('#msg-toast');
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(msgToastTimer);
+  msgToastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+// An unsent message survives closing the dialog (Esc, a stray click outside)
+// until it's sent; focus goes back where it was.
+let msgDraft = '', msgReturnFocus = null;
+
+function closeMessage() {
+  const o = $('#msg-overlay');
+  if (!o.classList.contains('open')) return;
+  o.classList.remove('open');
+  o.querySelector('.compose')?.remove();
+  msgReturnFocus?.focus?.({ preventScroll: true });
+  msgReturnFocus = null;
+}
+
+function openMessage() {
+  const o = $('#msg-overlay');
+  if (o.classList.contains('open')) return;
+  msgReturnFocus = document.activeElement;
+  const ctx = focusContext();
+  const about = o.querySelector('.msg-about');
+  about.replaceChildren();
+  const where = [ctx.section && el('span', '', ctx.section),
+                 ctx.file && el('code', '', ctx.file),
+                 ctx.hunk && el('code', 'hunk-ref', ctx.hunk)].filter(Boolean);
+  if (where.length) {
+    about.append(el('b', '', 'About'), ' ');
+    where.forEach((w, i) => { if (i) about.append(el('span', 'sep', '/')); about.append(w); });
+  } else {
+    about.append('Not about any one file. Focus an item with ', el('code', '', 'j'), '/',
+                 el('code', '', 'k'), ' first to attach it.');
+  }
+  o.querySelector('.msg-panel').append(composeBox({
+    submitLabel: 'Send', busyLabel: 'Sending…', mentions: false, value: msgDraft,
+    label: 'Message to Claude',
+    placeholder: 'Ask a question, or tell Claude what to change',
+    onInput: v => { msgDraft = v; },
+    onSubmit: async body => {
+      let res;
+      try {
+        res = await api('/api/message', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ body, context: ctx }),
+        });
+      } catch {
+        throw new Error("Couldn't reach the deskcheck server. Your message is kept; send it again once the page reconnects.");
+      }
+      const j = await res.json();
+      if (!j.ok) throw new Error(j.detail || 'failed to send');
+      msgDraft = '';
+      closeMessage();
+      msgToast('Sent to Claude');
+    },
+    onCancel: closeMessage,
+  }));
+  o.classList.add('open');
+}
+
 function initKeyboard() {
   $('#kbd-btn').onclick = () => toggleKbdHelp();
   $('#kbd-overlay').onclick = e => { if (e.target.id === 'kbd-overlay') toggleKbdHelp(false); };
+  $('#msg-overlay').onclick = e => { if (e.target.id === 'msg-overlay') closeMessage(); };
+  // modal: Tab and Shift+Tab cycle inside the dialog instead of escaping behind it
+  $('#msg-overlay').addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    const f = [...e.currentTarget.querySelectorAll('textarea, button:not(:disabled)')];
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { last.focus(); e.preventDefault(); }
+    else if (!e.shiftKey && document.activeElement === last) { first.focus(); e.preventDefault(); }
+  });
   document.addEventListener('keydown', e => {
     // never hijack typing (comment/reply composers) or browser/OS chords
     const t = e.target;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+    // the message dialog is modal: Esc closes it, nothing else acts behind it
+    if ($('#msg-overlay').classList.contains('open')) {
+      if (e.key === 'Escape') { closeMessage(); e.preventDefault(); }
+      return;
+    }
     const open = $('#kbd-overlay').classList.contains('open');
     if (e.key === 'Escape') {
       if (open) toggleKbdHelp(false);
@@ -2576,6 +2736,16 @@ function initKeyboard() {
     }
     if (e.key === '?') { toggleKbdHelp(); return e.preventDefault(); }
     if (open) return;  // help panel eats nav keys while it's up
+    if (e.key === ':') { openMessage(); return e.preventDefault(); }
+    // Space / Shift+Space: half a page down/up. #content is the scroller, not
+    // the window, so the browser's own full-page Space wouldn't move it. Leave
+    // Space alone on buttons and nav rows (keyActivate) — there it clicks.
+    if (e.key === ' ') {
+      if (e.defaultPrevented || (t && t.closest && t.closest('button, a, summary, [role=button]'))) return;
+      const c = $('#content');
+      c.scrollBy({ top: (e.shiftKey ? -1 : 1) * c.clientHeight / 2, behavior: 'smooth' });
+      return e.preventDefault();
+    }
     const act = { j: () => move(1), k: () => move(-1), m: markCurrent }[e.key];
     if (act) { act(); e.preventDefault(); }
   });

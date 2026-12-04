@@ -112,6 +112,10 @@ Built 2026-07-22 → 2026-07-24.
   emit a `PRIVATE_NOTE_*` line so the agent is notified live; otherwise it's
   pull (read on demand, count surfaced on resume). The gutter "+" is always
   live because a note needs no PR.
+- **Message Claude (`:`)** — a centered dialog for a message that isn't
+  pinned to a line. The server prints it as one `REVIEWER_MESSAGE: {json}`
+  line (body plus the keyboard-focused section / file / hunk) for the Monitor
+  and stores nothing: fire-and-forget, the agent keeps the copy.
 - **Resolve when handled** — after the agent acts on a note it runs
   `notes.py resolve <id>`; resolved notes drop out of the UI and out of
   `list`/`count` (so they're never re-processed) but stay in the db
