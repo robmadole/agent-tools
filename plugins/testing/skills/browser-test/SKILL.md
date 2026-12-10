@@ -68,9 +68,24 @@ Before proceeding, verify all of the following. If any check fails, stop immedia
 
    The helper bridge needs `--init-page`, which `@playwright/mcp` has had since 0.0.82. The plugin's `.mcp.json` asks for `@latest`, so this is normally a non-issue — but if none of the three Playwright servers came up at all, an unsupported flag is the first thing to suspect, because the server exits on an unknown option rather than ignoring it. Nothing else here depends on the bridge: a run without it is the run you got before it existed.
 
-4. **Jev runner** (only when `runner` is `jev`) — Google Chrome must be installed, since `scripts/jev-run.js` drives it through `playwright-core`. A TypeSafe key must be available, either as `TYPESAFE_API_KEY` in the environment or through `jev.envFile`. The runner reports a missing key on its first invocation; stop there if it does.
+4. **Everything else this machine needs** — run:
 
-   > The Jev runner needs Google Chrome and a TypeSafe API key. Set `TYPESAFE_API_KEY`, or point `jev.envFile` in `.browser-tests.json` at a file that sets it.
+   ```bash
+   bun {absolute path to this skill}/scripts/doctor.js --config .browser-tests.json
+   ```
+
+   It prints JSON with three things to act on:
+
+   - `stop`: if it isn't empty, show every message in it to the operator and stop. These are things the run
+     can't do without, such as the npm packages Bun downloads on first use.
+   - `runner`: the runner to use. It is `jev` only when the config asks for Jev **and** Google Chrome and a
+     TypeSafe key are both here; otherwise `claude`, and every scenario goes to the Claude subagents. Use
+     this value wherever this skill says `runner`, not the config's. Don't stop and don't ask: the run still
+     happens, just slower and on Claude tokens.
+   - `hints`: what was skipped and how to get it back, one line each. Say nothing about them now. Phase 3
+     shows them at the end of the run, when the operator is looking at results.
+
+   A missing `--config` file is fine here: Setup step 0 handles it.
 
 ---
 
@@ -105,7 +120,7 @@ After informing them of this, proceed to go through `references/setup.md` in ord
 
 If it exists, load `directory`, `baseURL`, `furtherSetup`, and the optional `verificationTools`, `runner`, `reports`, and `jev` from it.
 
-`runner` (optional) is `"claude"` (the default) or `"jev"`. `jev` (optional) holds the Jev runner's knowledge of the app, which Claude runners get from reading `furtherSetup`:
+`runner` (optional) is `"claude"` (the default) or `"jev"`. Prerequisites step 4 may have turned `jev` into `claude`; use its value. `jev` (optional) holds the Jev runner's knowledge of the app, which Claude runners get from reading `furtherSetup`:
 - `routes`: page names to paths, e.g. `{"Sign In": "/sessions/sign-in"}`.
 - `values`: labeled values steps may refer to, e.g. `{"password": "password", "free account email": "free@example.com"}`.
 - `envFile`: a file holding `TYPESAFE_API_KEY`, if it isn't in the environment.
@@ -383,7 +398,10 @@ Skip it as well for any **individual feature file carrying an `actors:` directiv
    - When `{directory}/playwright-helpers.js` does not exist, drop `--helpers`. The generic helpers still apply; only the project's own are missing.
    - Add `--report-shots` when `reports` includes `"visual"`. Jev screenshots straight to memory, so
      this costs it a few milliseconds per step and no tokens.
-   - If the runner exits with `TYPESAFE_API_KEY is not set.`, stop. Tell the operator to export the key or set `jev.envFile`.
+   - If the runner exits without printing its JSON (`TYPESAFE_API_KEY is not set.`, a browser that won't launch),
+     don't stop: every scenario in that file is a leftover for the Claude runner. Add a line saying why to the
+     **For next time** list in Phase 3, with the runner's message. Prerequisites step 4 should have caught it,
+     so it is worth knowing about.
 3. **Sort each scenario in the JSON it prints** (`features[0].scenarios[]`):
    - **Final:** `status` is `passed` and `escalate` is `false`. Record it with `runner: "jev"`.
    - **Leftover:** everything else, meaning failed or `escalate: true`. Keep Jev's `failure_reason` as `jev_reason` for Phase 2b.
@@ -812,6 +830,10 @@ app on its own. Say what you saw, not more.
 ## Phase 3 — Reporting
 
 Mark the phase: `report.js phase --run {run dir} --name report`.
+
+After the reports, run `doctor.js` again with the same arguments as in Prerequisites step 4, and end your
+message to the operator with its `hints`, word for word, under **For next time**. Leave the section out when
+there are none. Running it again is cheaper than carrying the first answer through a long run.
 
 Produce whichever reports the operator chose in Setup step 0b. Run `report summary` first and take
 every count from it — the totals in both formats must come from the same reconciled source.
