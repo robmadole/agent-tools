@@ -1,6 +1,6 @@
 // browser-test status: a band above the prompt and a toast per failure, for the newest /browser-test
 // run in this project. Everything is read from {directory}/tmp/run-N/run.db, which the skill's runners and
-// orchestrator write as they go; no tool calls are watched.
+// orchestrator write as they go; no tool calls are watched. Read through `bun -e`, so it needs nothing the skill doesn't.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
@@ -8,6 +8,12 @@ import type { RunData, Seen, Snapshot } from '../types'
 import { ago, llmColor, QUERY, STALL_MS, view } from './status'
 
 const POLL_MS = 3000
+
+// Runs QUERY (one row, one JSON column) against the db named by the last argument and prints the JSON.
+const READ_DB = `import { Database } from "bun:sqlite";
+const db = new Database(process.argv.at(-1));
+db.exec("PRAGMA busy_timeout = 5000");
+console.log(db.query(await Bun.stdin.text()).values()[0][0]);`
 
 const snapshot = atom({ plugin: 'testing', key: 'snapshot' } as const, null)
 const seen = atom({ plugin: 'testing', key: 'seen' } as const, null)
@@ -77,8 +83,10 @@ async function tick($: EngineInterface) {
 
   let next: Snapshot
   try {
-    const res = await $.process.run(['sqlite3', db], { stdin: QUERY, timeoutMs: 10_000 })
-    if (res.exitCode !== 0) throw new Error(res.stderr.trim() || `sqlite3 exited ${res.exitCode}`)
+    // Bun's built-in SQLite rather than the sqlite3 binary: Bun is already required, so the band needs nothing
+    // the skill doesn't. The query goes in on stdin, the db path as the last argument.
+    const res = await $.process.run(['bun', '-e', READ_DB, db], { stdin: QUERY, timeoutMs: 10_000 })
+    if (res.exitCode !== 0) throw new Error(res.stderr.trim() || `bun exited ${res.exitCode}`)
     const data = JSON.parse(res.stdout) as RunData
     next = { ...found, data, error: null, checkedAt: now }
     await toastFailures($, found.dir, data)

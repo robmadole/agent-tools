@@ -123,7 +123,7 @@ test('reads the newest run.db, draws the band, and toasts only failures that are
   on('fs.list', () => ({ value: [dir('run-2'), dir('run-3'), dir('run-10')] }))
   on('fs.stat', () => ({ value: { kind: 'file' as const, size: 1, mtimeMs: mtime, isLink: false } }))
   on('process.run', ($, e) => {
-    expect(e.argv).toEqual(['sqlite3', '/proj/bt/tmp/run-3/run.db'])
+    expect([e.argv[0], e.argv[1], e.argv.at(-1)]).toEqual(['bun', '-e', '/proj/bt/tmp/run-3/run.db'])
     return { value: { exitCode: 0, stdout: JSON.stringify(rows), stderr: '',
                       isStdoutTruncated: false, isStderrTruncated: false } }
   })
