@@ -15,8 +15,12 @@ Built 2026-07-22 → 2026-07-24.
   its header.
 - **Content-addressed marks** — hunk keys hash the hunk's content; file keys
   hash the file's patch. Marks survive re-sectioning and hunk reshuffling, and
-  auto-invalidate when content actually changes. (Legacy positional keys are
-  migrated on server start.)
+  auto-invalidate when content actually changes. A file the branch added and
+  then moved keeps its marks: `follow_moves()` copies them, with its snapshot
+  and review point, to the new path when the hashes match. A file from the
+  target that was edited and then renamed starts over (renames are off, so its
+  diff is the whole file). (Legacy positional keys are migrated on server
+  start.)
 - **Coverage counting** — a hunk counts as covered when it *or its file* is
   marked. Per-section progress bars + overall counter.
 - **Fully Reviewed / In Review badge** — green only when every changed file is

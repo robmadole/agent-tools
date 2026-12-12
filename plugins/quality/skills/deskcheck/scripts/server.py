@@ -191,6 +191,58 @@ def file_hash(hunks):
     return hashlib.sha1(''.join(h['id'] for h in hunks).encode()).hexdigest()[:12]
 
 
+def follow_moves(con, all_entries):
+    """Carry review marks to a file's new path after a rename or move.
+
+    Diffs run with renames off (render_diff._git), so a file the branch added
+    and then moved shows up at its new path with the same lines, and so the
+    same hunk ids and file hash, as the version reviewed at its old path. A
+    marked path that has left the diff pairs with an unmarked path in the diff
+    when they share a marked hunk id or file hash. The old path's marks,
+    snapshot and review point are copied to the new path. The old rows stay,
+    so a move that is undone, or a path that left only mid-rebase, keeps its
+    marks. A file that existed on the target and was edited and then renamed
+    is not followed: with renames off its diff is the whole file, which shares
+    nothing with the hunks that were reviewed.
+    """
+    with LOCK:
+        rows = con.execute("SELECT item_key, reviewed FROM reviews "
+                           "WHERE item_key LIKE 'hunk:%' OR item_key LIKE 'file:%'").fetchall()
+    by_path = {}
+    for key, reviewed in rows:
+        path, digest = key[5:].rsplit(':', 1)
+        by_path.setdefault(path, []).append((key[:5], digest, reviewed))
+    gone = {p: marks for p, marks in by_path.items() if p not in all_entries}
+    hunk_owners, file_owners = {}, {}
+    for path, marks in gone.items():
+        for kind, digest, reviewed in marks:
+            if reviewed:
+                owners = hunk_owners if kind == 'hunk:' else file_owners
+                owners.setdefault(digest, set()).add(path)
+    if not (hunk_owners or file_owners):
+        return
+    moves = []
+    for path, entries in all_entries.items():
+        if path in by_path or not entries:
+            continue  # already has marks of its own: never overwrite them
+        olds = set(file_owners.get(file_hash(entries), ()))
+        for e in entries:
+            olds |= hunk_owners.get(e['id'], set())
+        moves += [(old, path) for old in sorted(olds)]
+    if not moves:
+        return
+    with LOCK:
+        for old, new in moves:
+            con.executemany('INSERT OR IGNORE INTO reviews(item_key, reviewed) VALUES(?, ?)',
+                            [(f'{kind}{new}:{digest}', reviewed)
+                             for kind, digest, reviewed in gone[old]])
+            con.execute('INSERT OR IGNORE INTO snapshots(path, content, taken_at) '
+                        'SELECT ?, content, taken_at FROM snapshots WHERE path=?', (new, old))
+            con.execute('INSERT OR IGNORE INTO review_points(path, head, hash, at) '
+                        'SELECT ?, head, hash, at FROM review_points WHERE path=?', (new, old))
+        con.commit()
+
+
 def migrate_legacy_keys(con, repo, target, base):
     """One-time rewrite of positional keys (hunk:path:N, file:path) to the
     content-hash form, so marks made before content addressing survive."""
@@ -304,6 +356,7 @@ def review_model(args):
 
 def build_page(args, con):
     sections, all_entries = review_model(args)
+    follow_moves(con, all_entries)
     # per-file uncommitted state: staged (index != HEAD), edited (worktree != index)
     wip = {}
     for line in _git(args.repo, 'status', '--porcelain').splitlines():
@@ -352,6 +405,7 @@ def review_progress(args, con):
     """Hunks covered / total, counted like the UI's "N of M hunks reviewed":
     a hunk is covered when it or its whole file is marked."""
     sections, all_entries = review_model(args)
+    follow_moves(con, all_entries)
     state = read_state(con)
     covered = {}
     for sec in sections['sections']:
