@@ -15,6 +15,7 @@ load — so you can put the fixture in any state and iterate on the real UI.
     fixture.py mark-partial --port P # a partial section (so a file is reviewed)
     fixture.py change-reviewed-file  # -> "changed since review" badge + delta
     fixture.py add-unsectioned-file  # -> drift / "Unsectioned changes"
+    fixture.py move-new-file         # after a mark: a branch-added file moves, marks follow
     fixture.py new-commits           # after mark-all: "New since review"
     fixture.py one-commit            # after mark-all: "1 new commit"
     fixture.py merge-target          # main moves and is merged in (merge not listed)
@@ -206,6 +207,7 @@ TRANSITIONS = [
     ('add-binary', 'add a binary file to a section (renders "no diff to display")'),
     ('add-unsectioned-file', 'add a changed file in no section (drift / Unsectioned)'),
     ('revert-file', 'restore a sectioned file to target (grayed "no longer in diff")'),
+    ('move-new-file', 'git mv a reviewed file the branch added, re-section it (marks follow)'),
     ('add-comment', 'append a PR comment to comments.json (comment + "New comments" pill)'),
     ('new-commits', 'three commits + an uncommitted edit after review ("New since review")'),
     ('one-commit', 'a single commit after review (the singular "1 new commit")'),
@@ -416,6 +418,30 @@ def t_revert_file(repo, ws, port):
     path = sectioned_files(ws)[0]
     sh(repo, 'git', 'checkout', 'main', '--', path)
     return f'reverted {path} to target -> grayed "no longer in diff" row'
+
+
+def t_move_new_file(repo, ws, port):
+    """Move a reviewed file that the branch added, the way an agent shuffles its
+    own new files mid-review: git mv, commit, then swap the path in its section.
+    Its marks should follow it (server.follow_moves)."""
+    def on_target(path):
+        return subprocess.run(['git', '-C', str(repo), 'cat-file', '-e', f'main:{path}'],
+                              capture_output=True).returncode == 0
+    added = [f for f in sectioned_files(ws) if not on_target(f) and (Path(repo) / f).exists()]
+    reviewed = set(reviewed_files(ws))
+    path = next((f for f in added if f in reviewed), None)
+    if path is None:
+        sys.exit('no reviewed file the branch added — run mark-section or mark-all first '
+                 '(branch-added files: ' + ', '.join(added) + ')')
+    new = str(Path('moved') / path)
+    (Path(repo) / new).parent.mkdir(parents=True, exist_ok=True)
+    sh(repo, 'git', 'mv', path, new)
+    sh(repo, 'git', 'commit', '-qm', f'move {path} to {new}')
+    sid = next(s['id'] for s in load_sections(ws)['sections'] if path in s.get('files', []))
+    for op, p in (('remove-files', path), ('add-files', new)):
+        subprocess.run([sys.executable, str(SECTIONS_CLI), '--workspace', str(ws),
+                        op, sid, p], check=True, capture_output=True)
+    return f'moved reviewed {path} -> {new} (section {sid}); reload: it stays reviewed'
 
 
 def t_add_comment(repo, ws, port):
@@ -646,6 +672,7 @@ TRANSITION_FNS = {
     'change-reviewed-file': t_change_reviewed_file, 'edit-file': t_edit_file,
     'stage-file': t_stage_file, 'add-binary': t_add_binary,
     'add-unsectioned-file': t_add_unsectioned_file, 'revert-file': t_revert_file,
+    'move-new-file': t_move_new_file,
     'add-comment': t_add_comment, 'add-note': t_add_note, 'reset': t_reset,
     'new-commits': t_new_commits, 'one-commit': t_one_commit,
     'merge-target': t_merge_target, 'rewrite-history': t_rewrite_history,

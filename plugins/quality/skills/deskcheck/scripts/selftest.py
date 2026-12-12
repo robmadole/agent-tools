@@ -402,6 +402,7 @@ def main():
 
     httpd.shutdown()
     since_review_check(tmp)
+    move_check(tmp)
     shutil.rmtree(tmp)
     print('PASS')
 
@@ -514,6 +515,69 @@ def since_review_check(tmp):
     s = since()
     assert s['rewritten'] == ['a.py', 'b.py'] and not s['commits'], s
     httpd.shutdown()
+
+
+
+def move_check(tmp):
+    """A file the branch added, reviewed, then moved keeps its marks at the new
+    path, and an unrelated new file does not pick them up."""
+    import argparse
+    from render_diff import file_hunks
+    repo, ws = tmp / 'move', tmp / 'move-ws'
+    repo.mkdir(), ws.mkdir()
+    sh(repo, 'git', 'init', '-q', '-b', 'main')
+    sh(repo, 'git', 'config', 'user.email', 't@t')
+    sh(repo, 'git', 'config', 'user.name', 't')
+    (repo / 'README').write_text('base\n')
+    sh(repo, 'git', 'add', '.')
+    sh(repo, 'git', 'commit', '-qm', 'init')
+    sh(repo, 'git', 'checkout', '-qb', 'feature')
+    body = ''.join(f'line {i}\n' for i in range(40))
+    (repo / 'a.py').write_text(body)
+    (repo / 'b.py').write_text(body.replace('line 1\n', 'line one\n'))
+    sh(repo, 'git', 'add', '.')
+    sh(repo, 'git', 'commit', '-qm', 'add a and b')
+    (ws / 'sections.json').write_text(json.dumps({'title': 'move', 'sections': [
+        {'id': 's', 'title': 'All', 'difficulty': 2, 'files': ['a.py', 'b.py']}]}))
+    args = argparse.Namespace(workspace=str(ws), repo=str(repo), target='main')
+    con = srv.open_db(ws)
+    srv.Handler.args, srv.Handler.con = args, con
+    hunks = lambda f: file_hunks(str(repo), 'main', f)
+
+    def mark(key):
+        con.execute('INSERT OR REPLACE INTO reviews(item_key, reviewed) VALUES(?, 1)', (key,))
+        con.commit()
+
+    mark(f'file:a.py:{srv.file_hash(hunks("a.py"))}')   # a: whole-file mark
+    mark(f'hunk:b.py:{hunks("b.py")[0]["id"]}')          # b: its hunk
+    con.execute("INSERT INTO snapshots(path, content) VALUES('a.py', ?)", (body,))
+    con.commit()
+    assert srv.review_progress(args, con) == {'reviewed': 2, 'total': 2}
+
+    sh(repo, 'git', 'mv', 'a.py', 'lib_a.py')
+    sh(repo, 'git', 'mv', 'b.py', 'lib_b.py')
+    (repo / 'c.py').write_text('unrelated\n')
+    sh(repo, 'git', 'add', '.')
+    sh(repo, 'git', 'commit', '-qm', 'move a and b, add c')
+    # the agent re-sections the moved files
+    (ws / 'sections.json').write_text(json.dumps({'title': 'move', 'sections': [
+        {'id': 's', 'title': 'All', 'difficulty': 2,
+         'files': ['lib_a.py', 'lib_b.py', 'c.py']}]}))
+    assert srv.review_progress(args, con) == {'reviewed': 2, 'total': 3}
+    state = srv.read_state(con)
+    assert state.get(f'file:lib_a.py:{srv.file_hash(hunks("lib_a.py"))}'), state
+    assert state.get(f'hunk:lib_b.py:{hunks("lib_b.py")[0]["id"]}'), state
+    assert not any(k.startswith(('file:c.py:', 'hunk:c.py:')) for k in state), state
+    snap = con.execute("SELECT content FROM snapshots WHERE path='lib_a.py'").fetchone()
+    assert snap and snap[0] == body, 'snapshot follows the move'
+    assert state.get(f'file:a.py:{srv.file_hash(hunks("lib_a.py"))}'), 'old rows stay'
+
+    # an unmark at the new path sticks: marks are only copied to unmarked paths
+    con.execute("UPDATE reviews SET reviewed=0 WHERE item_key LIKE 'hunk:lib_b.py:%'")
+    con.commit()
+    assert srv.review_progress(args, con) == {'reviewed': 1, 'total': 3}
+    con.close()
+
 
 
 if __name__ == '__main__':

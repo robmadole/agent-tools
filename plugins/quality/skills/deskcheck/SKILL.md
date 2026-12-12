@@ -50,7 +50,7 @@ generation entirely (their progress lives in `$WS/review.db` and shows up
 automatically) and go straight to step 4. Only regenerate sections if the user
 explicitly asks. Review marks are content-addressed (hunk marks key on a hash
 of the hunk's content, file marks on the file's patch hash), so they survive
-regeneration and hunk reshuffling, and automatically invalidate when the
+regeneration, hunk reshuffling, and the move of a file the branch added, and automatically invalidate when the
 underlying change actually changes — a file whose mark went stale shows a
 "changed since review" badge.
 
