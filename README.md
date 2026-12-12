@@ -74,3 +74,7 @@ The pre-commit hooks automatically:
 
 - Create/update skill symlinks in `skills/` (`deploy-skills.sh`)
 - Bump plugin patch versions when plugin files change (`bump-plugin-versions.sh`)
+
+## License
+
+MIT. See [LICENSE](LICENSE).
