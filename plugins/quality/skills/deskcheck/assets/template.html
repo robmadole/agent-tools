@@ -2303,7 +2303,9 @@ function renderTree(node, sec, wrap, depth) {
     item.dataset.fileReview = f.path;
     item.style.paddingLeft = (depth * 12 + 12) + 'px'; // +8 over pad(): files have no leading icon, align under folder labels
     item.title = f.path;
-    item.append(el('span', 'nf-name', f.name));
+    // nf-name is direction:rtl (for a left-side ellipsis); LRMs keep leading or
+    // trailing punctuation in place, so __main__.py doesn't render as main__.py__.
+    item.append(el('span', 'nf-name', '\u200E' + f.name + '\u200E'));
     item.insertAdjacentHTML('beforeend', FA_CHECK);
     item.onclick = ev => { ev.stopPropagation(); jumpToFile(sec.id, f.path); };
     keyActivate(item);
