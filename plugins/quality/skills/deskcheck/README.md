@@ -88,7 +88,13 @@ Built 2026-07-22 → 2026-07-24.
   progress bar with the section's hunk total. It follows your reading, and
   each row's **••• menu → Show files** opens a **files drawer** beside the bar
   (folders, a check on reviewed files, left-side ellipsis so filenames stay
-  readable, click to jump to the file in that section).
+  readable, click to jump to the file in that section). **Show comments**
+  opens the same drawer with the section's comment threads and private notes;
+  click one to jump to it. Only one drawer is open at a time. The unsectioned
+  changes have no difficulty yet, so their pentagon lights one wedge at a time.
+  The ••• menu also has **Mark everything reviewed** for the section.
+- A section's open-comment count sits right after its pentagon; click it to
+  open the comments drawer.
 - Sections read like an article on one column — title, summary, then each
   file's diff — with wide gaps between sections.
 - Copy-path button and **GitHub deep link** (`#diff-<sha256>`) beside every
@@ -147,7 +153,7 @@ Built 2026-07-22 → 2026-07-24.
 - **Create / reply / edit / delete comments** — with a PR present, clicking a
   diff line's number opens a composer that posts a new inline review comment,
   and every thread carries a "Reply…" field at its foot. Your **own** comments
-  get quiet `Edit` and `Delete` (two-click confirm) tools at the top-right,
+  get quiet `Edit` and `Delete` (the browser asks to confirm a delete) tools at the top-right,
   beside an open-on-GitHub link. All go through `gh` (POST/PATCH/DELETE on the
   line-based `pulls/{n}/comments` API) and take effect immediately; new/edited
   bodies render their GFM optimistically while `comments.json` refreshes in the

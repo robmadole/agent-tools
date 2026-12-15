@@ -105,13 +105,30 @@ Write `$WS/sections.json`:
       "id": "kebab-slug",
       "title": "Human title",
       "difficulty": 5,
-      "summary": "2–3 sentences: what this is and what to scrutinize while reviewing it.",
+      "summary": "One or two short spoken sentences; see Summaries below.",
       "files": ["lib/foo.ex", "test/foo_test.exs"],
       "extra_hunks": [{"file": "lib/router.ex", "index": 2}]
     }
   ]
 }
 ```
+
+**Summaries.** Write each one the way you'd tell a workmate about the section
+out loud, leaning over their desk: what it does and, if there is one, the thing
+to watch for. One or two short sentences, about 30 words at most. No function,
+class, file or variable names, no code in backticks, no line numbers; the diff
+below shows all of that. Say "the webhook handler now ignores repeat
+deliveries", not "`handle_webhook()` checks `delivery_id` against
+`seen_deliveries` before dispatching". The same goes for summaries passed to
+`sections.py --summary` later.
+
+- Good: "Refresh tokens now rotate every time they're used, and the old one gets
+  revoked. Worth checking what happens if two requests race with the same
+  token."
+- Too much: "Modifies `issue_token()` to accept a `rotate_from` parameter and
+  calls `revoke()` on the prior token, updating `validate()` to reject revoked
+  tokens; also adds tests in `test_tokens.py` covering rotation, revocation and
+  expiry edge cases."
 
 `files` pulls in every hunk of those files. `extra_hunks` pulls single hunks
 from files that mostly belong to another section (e.g. the one route added in
@@ -223,7 +240,8 @@ The server re-resolves the merge base and re-diffs on every page load, so
 content changes to sectioned files just appear (and content-hash marks
 invalidate where the content really changed). Files that change but appear in
 no section are collected automatically into a synthetic **"Unsectioned
-changes"** section at the bottom — reviewable immediately, so nothing escapes.
+changes"** section at the top, next to "New since review" — reviewable
+immediately, so nothing escapes.
 With `--watch-drift` the server also prints `DRIFT_DETECTED` (and keeps serving)
 to wake you via the Monitor (see step 4). When that fires — or the user mentions
 drift, or you see unsectioned files on a resume — read the new files' diffs and
@@ -333,7 +351,7 @@ When a PR exists, the reviewer can also **post** back from the UI: clicking a
 diff line's number opens a composer that creates a new inline review comment,
 and every inline thread carries a **"Reply…" field** at its foot for threaded
 replies. On the reviewer's **own** comments, quiet `Edit` and `Delete`
-(two-click confirm) tools sit at the comment's top-right, beside an
+(the browser asks to confirm a delete) tools sit at the comment's top-right, beside an
 open-on-GitHub link. All go through `gh` (POST/PATCH/DELETE on the line-based
 `pulls/{n}/comments` API) and take effect **immediately** — one GitHub
 notification each, no pending-review batching. The compose/edit/delete

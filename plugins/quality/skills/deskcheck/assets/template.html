@@ -32,7 +32,7 @@
     --ground:#E7E3DD; --ground-glow:#F3EEE6; --ground-shade:#D9D2C8;
     --glass-top:rgba(255,253,250,.72); --glass-bottom:rgba(255,253,250,.42);
     --glass-edge:rgba(255,255,255,.70); --glass-highlight:rgba(255,255,255,.90);
-    --glass-shadow:rgba(60,48,36,.22); --pointer-fill:#F4F1EC;
+    --glass-shadow:rgba(60,48,36,.22);
     --ink:#23211E; --text:#4A453F; --muted:#6E6860; --faint:#8A847B;
     --accent:#2F6F6A; --accent-2:#3A7F78; --accent-hover:rgba(47,111,106,.08);
     --accent-current:rgba(47,111,106,.12); --on-accent:#fff;
@@ -64,7 +64,7 @@
       --ground:#24211E; --ground-glow:#3A342D; --ground-shade:#2F2A25;
       --glass-top:rgba(255,246,232,.10); --glass-bottom:rgba(255,246,232,.04);
       --glass-edge:rgba(255,255,255,.10); --glass-highlight:rgba(255,255,255,.08);
-      --glass-shadow:rgba(0,0,0,.55); --pointer-fill:#2D2925;
+      --glass-shadow:rgba(0,0,0,.55);
       --ink:#EDE8E1; --text:#CFC8BE; --muted:#A39C92; --faint:#7D766D;
       --accent:#7DC2B8; --accent-2:#8ACBC1; --accent-hover:rgba(125,194,184,.10);
       --accent-current:rgba(125,194,184,.16); --on-accent:#14211F; --on-done:#14211F;
@@ -124,8 +124,9 @@
   body.resizing #content { pointer-events:none; }
   #nav-head { display:flex; justify-content:space-between; align-items:center;
               padding:0 10px 10px; flex:none; }
-  #nav-head .lbl { font-size:12px; font-weight:500; letter-spacing:.08em;
-                   text-transform:uppercase; color:var(--muted); }
+  /* a glass panel's heading: the side bar's "Sections", the drawer's "Files" */
+  .panel-label { margin:0; font-size:12px; line-height:16px; font-weight:500; letter-spacing:.08em;
+                 text-transform:uppercase; color:var(--muted); }
   #nav-head .pos { font-family:var(--mono); font-size:12px; color:var(--muted); }
   #nav-scroll { position:relative; flex:1; min-height:0; }
   #sections-nav { position:absolute; inset:0; overflow-y:auto; overscroll-behavior:contain;
@@ -144,14 +145,13 @@
   .nav-item.open { background:var(--row-open);
                    box-shadow:0 1px 2px rgba(60,48,36,.08), 0 0 0 1px var(--row-open-ring); }
   .nav-item:focus-visible { box-shadow:0 0 0 2px var(--accent); }
-  .nav-icon { width:18px; height:19px; flex:none; display:flex; align-items:center; color:var(--accent); }
-  .nav-icon svg { width:18px; height:18px; }
+  .nav-icon { width:22px; height:23px; flex:none; display:flex; align-items:center; color:var(--accent); }
+  .nav-icon svg { width:22px; height:22px; }
   .nav-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:7px; }
   .nav-title-row { display:flex; align-items:flex-start; gap:6px; }
   .nav-item .t { flex:1; min-width:0; font-size:14px; font-weight:600; line-height:19px;
                  color:var(--ink); overflow-wrap:anywhere; }
   .nav-item.done .t { font-weight:500; color:var(--muted); }
-  .nav-item.unsectioned:not(.done) .t { color:var(--muted); font-style:italic; }
   .nav-more { width:24px; height:24px; flex:none; margin:-3px -2px -3px 0; border:none;
               border-radius:7px; background:none; color:var(--muted); cursor:pointer;
               display:flex; align-items:center; justify-content:center; opacity:0; }
@@ -168,7 +168,8 @@
   .meter .total { width:22px; flex:none; text-align:right; font-family:var(--mono);
                   font-size:12px; color:var(--muted); }
   .nav-item.done .meter .total { color:var(--faint); }
-  .nav-item.since { margin-bottom:10px; }
+  /* "new since review" and the unsectioned files lead the list, set apart from the sections */
+  .nav-item.lead-end { margin-bottom:22px; }
   /* review finished: the list steps back so the footer's check leads */
   body.all-done .nav-item:not(:hover):not(.open) { opacity:.45; }
 
@@ -180,11 +181,13 @@
                      border:none; border-radius:9px; background:none; cursor:pointer;
                      font-size:13px; font-weight:500; color:var(--ink); text-align:left; }
   .nav-menu button:hover, .nav-menu button:focus-visible { background:var(--accent-hover); outline:none; }
+  .nav-menu button:disabled { color:var(--faint); cursor:default; background:none; }
+  .nav-menu button:disabled .fa-icon { color:var(--done); }
   .nav-menu button .fa-icon { color:var(--muted); }
   .nav-menu button .cnt { margin-left:auto; font-family:var(--mono); font-size:12px; color:var(--faint); }
 
   /* the files drawer: a second glass panel beside the bar, pointing at its section */
-  #files-drawer { position:fixed; z-index:30; width:280px; display:none; flex-direction:column;
+  #files-drawer { position:fixed; z-index:30; width:560px; display:none; flex-direction:column;
                   padding:14px 10px 10px; }
   #files-drawer.open { display:flex; }
   /* both float over the diff, so their glass is denser than the bar's */
@@ -197,11 +200,37 @@
                             background:none; color:var(--muted); cursor:pointer;
                             display:flex; align-items:center; justify-content:center; }
   #files-drawer .fd-close:hover { background:var(--more-hover); }
+  /* the list scrolls, so it clips: 3px of room keeps a row's focus ring whole */
   #files-drawer .fd-list { overflow-y:auto; min-height:0; flex:1; display:flex;
-                           flex-direction:column; gap:1px; }
-  #files-drawer .fd-hint { padding:8px 8px 0; color:var(--faint); }
-  #files-drawer .fd-pointer { position:absolute; left:-17px; width:18px; height:28px;
-                              color:var(--pointer-fill); filter:drop-shadow(-3px 3px 5px rgba(60,48,36,.10)); }
+                           flex-direction:column; gap:1px; margin:0 -3px; padding:3px; }
+  /* comment rows: where (mono, quiet), then who and what was said */
+  .fd-comment { display:flex; gap:10px; padding:8px 8px; border-radius:8px; cursor:pointer;
+                align-items:flex-start; }
+  .fd-comment:hover { background:var(--accent-hover); }
+  .fd-comment:focus-visible { outline:none; box-shadow:0 0 0 2px var(--accent); }
+  .fd-comment > .fa-icon { width:13px; height:13px; margin-top:3px; color:var(--accent); }
+  .fd-comment.note > .fa-icon { color:var(--note); }
+  .fd-comment .fc-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+  .fd-comment .fc-where { font-family:var(--mono); font-size:11.5px; color:var(--faint);
+                          white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .fd-comment .fc-who { font-size:12.5px; font-weight:600; color:var(--ink); }
+  .fd-comment.note .fc-who { color:var(--note); }
+  .fd-comment .fc-who .muted { font-weight:400; }
+  .fd-comment .fc-text { font-size:13px; line-height:19px; color:var(--text);
+                         display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .fd-comment.resolved { opacity:.6; }
+  .fd-empty { padding:8px; color:var(--faint); font-size:13px; }
+  /* a comment the drawer jumped to flashes once */
+  @keyframes dc-flash { from { box-shadow:0 0 0 3px var(--accent); } to { box-shadow:0 0 0 3px transparent; } }
+  .flash { animation:dc-flash 1.2s ease-out; }
+  #files-drawer .fd-hint { padding:8px 8px 0; color:var(--faint); text-align:center; }
+  /* the pointer is the drawer's glass as it looks over the bare ground, opaque
+     so the drawer's edge can't show through, with the same edge along its
+     flanks; it reaches 1px in to cover that edge at its base */
+  #files-drawer .fd-pointer { position:absolute; left:-18px; width:19px; height:28px; overflow:visible;
+                              filter:drop-shadow(-3px 3px 5px rgba(60,48,36,.10)); }
+  #files-drawer .fd-pointer .fill { fill:color-mix(in srgb, var(--card) 88%, var(--ground)); }
+  #files-drawer .fd-pointer .edge { fill:none; stroke:var(--glass-edge); stroke-width:1; }
   .nav-dir, .nav-file { display:flex; align-items:center; gap:8px; padding:4px 6px;
                         border-radius:6px; font-family:var(--mono); font-size:12px; }
   .nav-dir { color:var(--muted); }
@@ -237,8 +266,10 @@
                    transition:width .24s cubic-bezier(.16, 1, .3, 1); }
   #overall .total { position:absolute; right:9px; top:2px; font-family:var(--mono);
                     font-size:11px; line-height:16px; font-weight:500; color:var(--text);
-                    transition:opacity .2s, color .2s; }
-  #overall.covered .total { color:var(--on-accent); }
+                    transition:opacity .2s, color .2s, right .24s cubic-bezier(.16, 1, .3, 1); }
+  /* from 80% the count rides inside the end of the fill, so it never sits on
+     the sliver of track that's left */
+  #overall.covered .total { color:var(--on-accent); right:calc((1 - var(--frac, 0)) * 100% + 9px); }
   #overall .ck { position:absolute; inset:0; display:flex; align-items:center;
                  justify-content:center; color:var(--on-done); opacity:0; transform:scale(.4); }
   #overall .ck svg.fa-icon { width:13px; height:13px; }
@@ -259,7 +290,7 @@
   .pr-link:hover { background:var(--accent-hover); text-decoration:underline; }
   .pr-link:focus-visible { outline:none; box-shadow:0 0 0 2px var(--accent); }
   #foot-more { opacity:1; margin:0 -4px 0 0; }
-  .menu-label { display:block; padding:6px 10px 4px; color:var(--faint); }
+  .menu-label { display:block; padding:6px 10px 6px; }
   .theme-seg { display:flex; gap:2px; margin:2px 4px 4px; padding:2px; border-radius:999px;
                background:var(--more-hover); }
   .theme-seg button { flex:1; justify-content:center; padding:5px 10px; border-radius:999px;
@@ -274,10 +305,9 @@
   #kbd-btn:hover { background:var(--more-hover); }
   #kbd-btn:focus-visible { outline:none; box-shadow:0 0 0 2px var(--accent); }
 
-  /* ===== Main body: one reading column, sections read like an article ===== */
-  #content { flex:1; min-width:0; overflow-y:auto; padding:56px 40px 160px;
-             scroll-padding-top:24px; }
-  #content > * { max-width:880px; margin-left:auto; margin-right:auto; }
+  /* ===== Main body: diffs take the whole column; prose keeps a reading width ===== */
+  #content { flex:1; min-width:0; overflow-y:auto; padding:56px 64px 160px;
+             scroll-padding-top:24px; --measure:680px; }
   .sec { margin-bottom:160px; }
   .sec:last-child { margin-bottom:0; }
   /* a folded section is a line in the table of contents, not a new chapter */
@@ -285,14 +315,22 @@
   .sec-head { display:flex; flex-direction:column; gap:12px; padding:0 4px; position:relative; }
   .sec-meta { display:flex; align-items:center; gap:8px; font-family:var(--mono); font-size:12px;
               letter-spacing:.02em; color:var(--faint); }
-  .sec-meta svg { width:16px; height:16px; flex:none; }
+  .sec-meta svg { width:20px; height:20px; flex:none; }
+  .pentagon.unrated path { fill:var(--difficulty-empty); stroke:var(--difficulty-empty);
+                           animation:pent-lap 6s linear infinite; }
+  @keyframes pent-lap {
+    0%, 100% { fill:var(--difficulty-empty); stroke:var(--difficulty-empty); }
+    6%, 20%  { fill:var(--difficulty); stroke:var(--difficulty); }
+    34%      { fill:var(--difficulty-empty); stroke:var(--difficulty-empty); } }
   .sec-meta .fa-icon { color:var(--accent); }
   .sec-head h2 { margin:0; font-size:30px; line-height:36px; font-weight:600;
                  letter-spacing:-.02em; color:var(--ink); overflow-wrap:anywhere; }
-  .sec.unsectioned:not(.reviewed) > .sec-head h2 { color:var(--muted); font-style:italic; }
-  .sec-head .summary, .sec-body > .summary { margin:0; max-width:680px; font-size:16.5px;
+  .sec-head .summary, .sec-body > .summary { margin:0; max-width:var(--measure); font-size:16.5px;
                  line-height:27px; color:var(--text); }
-  .sec-head .comment-badge { position:absolute; right:4px; top:0; }
+  .sec-meta .comment-badge { cursor:pointer; letter-spacing:0; }
+  .sec-meta .comment-badge:hover { background:var(--accent-current); }
+  .comment-badge.all-resolved { opacity:.55; }
+  .comment-badge.all-resolved:hover { opacity:1; }
   .sec-body { display:flex; flex-direction:column; gap:48px; padding-top:40px; }
   .sec-body:empty { display:none; }
   .sec-end { display:flex; align-items:center; gap:12px; padding:32px 11px 0 4px; }
@@ -401,14 +439,17 @@
   .tag.plain { color:var(--muted); background:var(--more-hover); }
   .comment-badge { display:inline-flex; align-items:center; gap:5px; flex:none; padding:2px 8px;
                    border-radius:999px; color:var(--accent); background:var(--accent-hover);
-                   font-family:var(--mono); font-size:11px; line-height:16px; }
+                   font-family:var(--mono); font-size:11px; line-height:16px;
+                   box-sizing:border-box; height:20px; }
   .comment-badge svg.fa-icon { width:11px; height:11px; }
 
   /* changed since review */
   .delta-bar { display:flex; align-items:center; gap:10px; padding:8px 10px 8px 16px;
                background:var(--drift-tint); color:var(--drift); font-size:13px;
                border-radius:14px 14px 0 0; border:1px solid var(--hair-2); border-bottom:none; }
-  .delta-bar + .delta-body, .delta-bar + .delta-body + .file-body { border-top-left-radius:0; border-top-right-radius:0; }
+  /* in delta mode the bar is the top of the delta card: no .file gap, square seam */
+  .file.delta-mode > .delta-bar + .delta-body { margin-top:-10px; border-top-left-radius:0; border-top-right-radius:0; }
+  .file.delta-mode > .delta-bar + .delta-body > :first-child { border-top-left-radius:0; border-top-right-radius:0; }
   .delta-bar > span { flex:1; }
   button.delta-toggle { display:flex; align-items:center; gap:6px; padding:4px 10px;
                         border-radius:999px; border:1px solid color-mix(in srgb, var(--drift) 30%, transparent);
@@ -473,7 +514,10 @@
 
   /* hidden context between hunks */
   .context-lines table.diff { width:100%; }
-  .context-lines { background:var(--accent-hover); }
+  .context-lines { background:var(--accent-hover); overflow-x:auto; }
+  /* a gap at either end of the card takes the card's rounded corner (see
+     .file-body > :last-child); clip its tinted rows to it */
+  .file-body > .context-gap:first-child, .file-body > .context-gap:last-child { overflow:clip; }
   .context-lines tr { opacity:.8; }
   .context-bar { display:flex; align-items:center; gap:10px; padding:6px 16px; cursor:pointer;
                  font-family:var(--mono); font-size:11.5px; color:var(--accent);
@@ -496,9 +540,10 @@
   .sha-pill { flex:none; display:inline-flex; align-items:center; gap:2px; height:24px;
               padding:0 2px 0 9px; border-radius:999px; background:var(--more-hover); }
   .sha-pill .sha { font-size:12px; color:var(--ink); }
+  .since-head .since-title .quiet { color:var(--faint); font-weight:500; }
   .since-head .since-title { flex:1; min-width:0; font-size:16px; line-height:22px; font-weight:600;
                              color:var(--ink); overflow-wrap:anywhere; }
-  .since-group > .summary { margin:0; padding:0 4px; max-width:680px; font-size:14px;
+  .since-group > .summary { margin:0; padding:0 4px; max-width:var(--measure); font-size:14px;
                             line-height:21px; color:var(--muted); }
   button.commit-diff { flex:none; display:inline-flex; align-items:center; gap:7px;
                        padding:5px 12px 5px 10px; border-radius:999px; cursor:pointer;
@@ -553,19 +598,12 @@
   .comment-tool svg.fa-icon { width:11px; height:11px; vertical-align:0; }
   .comment-tool:not(:disabled):hover { color:var(--accent); background:var(--more-hover); }
   .comment-tool:disabled { cursor:default; opacity:.35; }
-  .comment-tool.act-delete { position:relative; }
-  .comment-tool.act-delete.danger { color:var(--danger);
-    background:color-mix(in srgb, var(--danger) 14%, transparent); }
-  .del-hint { position:absolute; top:calc(100% + 6px); right:0; z-index:40; display:flex; gap:7px;
-              align-items:center; white-space:nowrap; padding:4px 8px; border-radius:7px;
-              font-size:11px; line-height:1; background:var(--card-2); border:1px solid var(--hair);
-              box-shadow:0 4px 14px rgba(0,0,0,.16); pointer-events:none; }
-  .del-hint .step.done { color:var(--done); font-weight:600; }
-  .del-hint .step.todo { color:var(--danger); font-weight:600; }
   .del-spin { display:inline-block; width:13px; height:13px; border-radius:50%;
               border:2px solid color-mix(in srgb, var(--danger) 28%, transparent);
               border-top-color:var(--danger); animation:spin .6s linear infinite; }
   .comment-body { overflow-wrap:anywhere; }
+  /* rendered Markdown files reuse .comment-body; only comments keep the reading width */
+  .comment-body:not(.md-body) { max-width:var(--measure); }
   .comment-body > *:first-child { margin-top:0; }
   .comment-body > *:last-child { margin-bottom:0; }
   .comment-body p, .comment-body ul, .comment-body ol, .comment-body pre,
@@ -667,9 +705,16 @@
   button.refresh:disabled { opacity:.6; cursor:default; }
   button.refresh.busy svg { animation:spin 1s linear infinite; }
   .sec.conv > .sec-head { flex-direction:row; align-items:center; gap:12px; }
-  .sec.conv > .sec-head h2 { flex:1; font-size:22px; line-height:28px; cursor:pointer;
-                             transition:color .12s; }
-  .sec.conv > .sec-head h2:hover { color:var(--accent); }
+  .sec.conv > .sec-head h2 { flex:1; font-size:22px; line-height:28px; transition:color .12s; }
+  /* the whole row folds the conversation: the same soft wash as a file header */
+  .sec.conv { isolation:isolate; }
+  .sec.conv > .sec-head { cursor:pointer; }
+  .sec.conv > .sec-head::before { content:''; position:absolute; inset:-8px -10px; z-index:-1;
+                                  border-radius:12px; transition:background-color .12s; }
+  .sec.conv > .sec-head:hover::before { background:var(--more-hover); }
+  .sec.conv > .sec-head:hover h2 { color:var(--accent); }
+  .sec.conv > .sec-head h2:focus-visible { outline:none; }
+  .sec.conv > .sec-head:has(h2:focus-visible)::before { box-shadow:0 0 0 2px var(--accent); }
   .sec.conv > .sec-body { gap:12px; padding-top:20px; }
   .sec.conv { margin-bottom:96px; }
   button.new-comments { align-self:flex-start; margin:12px 4px 0; padding:6px 12px; border-radius:999px;
@@ -731,7 +776,7 @@
     background:linear-gradient(160deg, color-mix(in srgb, var(--card) 90%, transparent) 0%,
                                color-mix(in srgb, var(--card) 72%, transparent) 100%); }
   #kbd-overlay .kbd-panel { width:440px; max-width:90vw; padding:24px 28px; }
-  #kbd-overlay h2 { margin:0 0 18px; font-size:17px; font-weight:600; color:var(--ink); }
+  #kbd-overlay h2 { margin:0 0 18px; }
   #kbd-overlay dl { display:grid; grid-template-columns:110px 1fr; gap:10px 14px; margin:0;
                     align-items:center; }
   #kbd-overlay dt { margin:0; display:flex; gap:4px; justify-content:flex-end; }
@@ -746,8 +791,7 @@
                                        0 20px 50px -12px color-mix(in srgb, var(--note-strong) 30%, transparent); }
   #msg-overlay.open .msg-panel { animation:msg-in .22s cubic-bezier(.16,1,.3,1); }
   @keyframes msg-in { from { opacity:0; transform:translateY(8px) scale(.985); } }
-  #msg-overlay h2 { margin:0 0 12px; font-size:17px; font-weight:600; color:var(--ink);
-                    display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+  #msg-overlay h2 { margin:0 0 12px; display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
   #msg-overlay .msg-about { font-size:13px; line-height:1.6; color:var(--text); margin-bottom:14px;
                             overflow-wrap:anywhere; }
   #msg-overlay .msg-about b { font-family:var(--mono); font-size:11px; font-weight:400;
@@ -778,8 +822,9 @@
   .reconnect-box .rb-body { display:block; font-weight:400; font-size:13px; color:var(--text); }
 
   @media (prefers-reduced-motion: reduce) {
-    .bar i, #overall .fill, .capsule svg, .nav-item { transition:none; }
+    .bar i, #overall .fill, #overall .total, .capsule svg, .nav-item { transition:none; }
     #overall.arrived::after, #overall.arrived .ck, #msg-overlay.open .msg-panel { animation:none; }
+    .pentagon.unrated path { animation:none; }
   }
 </style>
 </head>
@@ -788,7 +833,7 @@
   <aside id="nav" class="glass" aria-label="Review sections">
     <div id="nav-resize" role="separator" aria-orientation="vertical" aria-label="Resize side bar"
          tabindex="0" title="Drag to resize · double-click to reset"></div>
-    <div id="nav-head"><span class="lbl">Sections</span><span class="pos" id="nav-pos"></span></div>
+    <div id="nav-head"><span class="panel-label">Sections</span><span class="pos" id="nav-pos"></span></div>
     <div id="nav-scroll"><nav id="sections-nav"></nav></div>
     <footer id="review-foot">
       <div><h1 id="title"></h1><div class="sub" id="sub"></div></div>
@@ -803,14 +848,14 @@
 </div>
 <div id="nav-menu" class="nav-menu glass" role="menu"></div>
 <div id="files-drawer" class="glass" role="dialog" aria-label="Files">
-  <svg class="fd-pointer" viewBox="0 0 18 28" aria-hidden="true"><path d="M18 0 C18 6 15.5 8.6 11.7 10.9 L2.2 14.3 C0 15 0 17 2.2 17.7 L11.7 21.1 C15.5 23.4 18 26 18 28 Z" fill="currentColor"/></svg>
-  <div class="fd-head"><span class="label" style="color:var(--muted)">Files</span><button class="fd-close" title="Close (Esc)" aria-label="Close files"></button></div>
+  <svg class="fd-pointer" viewBox="0 0 19 28" aria-hidden="true"><path class="fill" d="M19 0 H18 C18 5.5 15.5 8 11.7 10 L2.4 12.9 C.5 13.5 .5 14.5 2.4 15.1 L11.7 18 C15.5 20 18 22.5 18 28 H19 Z"/><path class="edge" d="M18.5 -.5 C18 5.5 15.5 8 11.7 10 L2.4 12.9 C.5 13.5 .5 14.5 2.4 15.1 L11.7 18 C15.5 20 18 22.5 18.5 28.5"/></svg>
+  <div class="fd-head"><span class="panel-label fd-label">Files</span><button class="fd-close" title="Close (Esc)" aria-label="Close"></button></div>
   <div class="fd-list"></div>
   <div class="fd-hint label">Esc to close</div>
 </div>
 <div id="kbd-overlay">
   <div class="kbd-panel glass" role="dialog" aria-label="Keyboard shortcuts">
-    <h2>Keyboard shortcuts</h2>
+    <h2 class="panel-label">Keyboard shortcuts</h2>
     <dl>
       <dt><kbd>j</kbd></dt><dd>Next thing to check off</dd>
       <dt><kbd>k</kbd></dt><dd>Previous thing to check off</dd>
@@ -826,7 +871,7 @@
 </div>
 <div id="msg-overlay">
   <div class="msg-panel glass" role="dialog" aria-modal="true" aria-labelledby="msg-title">
-    <h2 id="msg-title">Message Claude <span class="note-pill">not posted to GitHub</span></h2>
+    <h2 id="msg-title" class="panel-label">Message Claude <span class="note-pill">not posted to GitHub</span></h2>
     <div class="msg-about"></div>
   </div>
 </div>
@@ -1061,6 +1106,7 @@ async function postNote(payload) {
 // foot — so it reads as a channel to Claude, never a PR post.
 function noteCard(n) {
   const d = el('div', 'comment note');
+  if (n.id != null) d.dataset.noteId = n.id;
   const main = el('div', 'comment-main');
   const head = el('div', 'comment-head');
   head.append(el('strong', 'comment-author note-label', 'Private note'));
@@ -1109,7 +1155,7 @@ function editNote(card, n) {
 }
 
 function deleteNote(card, n, btn) {
-  armDelete(btn, async () => {
+  confirmDelete(btn, 'Delete this private note? This can’t be undone.', async () => {
     const j = await (await api('/api/delete-note', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: n.id }),
@@ -1340,43 +1386,23 @@ function editComment(card, c) {
   bodyEl.after(edit);
 }
 
-// Two-click delete confirm (no native dialog), shared by comments and notes.
-// First click floats a "✓1× ☐2×" step-hint above the trash and arms it (auto-
-// disarms after 3s); the second click swaps the icon for a spinner and runs
-// `perform`, which returns the parsed {ok,detail} (and does the on-success
-// removal itself). `onFail(msg)` surfaces an error and restores the button.
-function armDelete(btn, perform, onFail) {
-  const disarm = () => {
-    clearTimeout(btn._t);
-    btn.dataset.armed = ''; btn.classList.remove('danger'); btn.title = 'Delete';
-    btn.querySelector('.del-hint')?.remove();
-  };
-  if (btn.dataset.armed !== '1') {
-    btn.dataset.armed = '1';
-    btn.classList.add('danger');
-    btn.title = 'Click again to delete';
-    const hint = el('div', 'del-hint');
-    hint.append(el('span', 'step done', '✓ 1×'), el('span', 'step todo', '☐ 2×'));
-    btn.appendChild(hint);
-    btn._t = setTimeout(disarm, 3000);
-    return;
-  }
-  clearTimeout(btn._t);
-  btn.querySelector('.del-hint')?.remove();
+// Delete, shared by comments and notes: the browser's own confirm dialog asks
+// first; on yes the trash icon turns into a spinner and `perform` runs. It
+// returns the parsed {ok,detail} (and does the on-success removal itself).
+// `onFail(msg)` surfaces an error and the button comes back.
+function confirmDelete(btn, question, perform, onFail) {
+  if (!window.confirm(question)) return;
   btn.disabled = true;
   const icon = btn.innerHTML;                       // FA_TRASH, restored on error
   btn.innerHTML = '<span class="del-spin"></span>';
-  const busy = el('div', 'del-hint');
-  busy.append(el('span', 'step todo', 'Deleting…'));
-  btn.appendChild(busy);
-  const restore = msg => { btn.disabled = false; btn.innerHTML = icon; disarm(); onFail(msg); };
+  const restore = msg => { btn.disabled = false; btn.innerHTML = icon; onFail(msg); };
   Promise.resolve(perform())
     .then(j => { if (!j || !j.ok) restore((j && j.detail) || 'delete failed'); })
     .catch(e => restore(String(e.message || e)));
 }
 
 function deleteComment(card, c, btn) {
-  armDelete(btn, async () => {
+  confirmDelete(btn, 'Delete this comment from the pull request on GitHub? This can’t be undone.', async () => {
     const j = await (await api('/api/delete-comment', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: c.id }),
@@ -1591,8 +1617,19 @@ function coverEntries(sec) {
 // reviewed section is a solid pentagon with a check (in the accent color).
 const PENT_WEDGES = ['M12.85 11.73L12.71 3.56L20.66 9.34Z', 'M13.38 13.35L21.1 10.69L18.06 20.04Z',
   'M12 14.35L16.91 20.87L7.09 20.87Z', 'M10.62 13.35L5.94 20.04L2.9 10.69Z', 'M11.15 11.73L3.34 9.34L11.29 3.56Z'];
-function pentagon(difficulty, done) {
-  const v = Math.max(1, Math.min(5, difficulty || 1));
+// The unsectioned files have no difficulty yet: instead of a made-up rating, a
+// slow lap lights one wedge at a time.
+const PENT_LAP = 6;  // seconds per lap
+function pentagon(sec, done) {
+  const unrated = sec.id === '_unsectioned';
+  const v = Math.max(1, Math.min(5, sec.difficulty || 1));
+  if (unrated && !done) {
+    const label = 'Difficulty not rated yet';
+    return '<svg class="pentagon unrated" viewBox="0 0 24 24" role="img" aria-label="' + label
+      + '"><title>' + label + '</title>' + PENT_WEDGES.map((d, i) =>
+        '<path d="' + d + '" stroke-width=".7" stroke-linejoin="round" style="animation-delay:'
+        + (i * PENT_LAP / 5 - PENT_LAP) + 's"/>').join('') + '</svg>';
+  }
   const inner = done
     ? '<path d="M12 2.3L22.08 9.62L18.23 21.48L5.77 21.48L1.92 9.62Z" fill="var(--done)" stroke="var(--done)" stroke-width="1.6" stroke-linejoin="round"/>'
       + '<path d="M8.3 13.3L10.9 15.9L15.8 10.5" fill="none" stroke="var(--on-done)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>'
@@ -1600,7 +1637,9 @@ function pentagon(difficulty, done) {
         const c = i < v ? 'var(--difficulty)' : 'var(--difficulty-empty)';
         return '<path d="' + d + '" fill="' + c + '" stroke="' + c + '" stroke-width=".7" stroke-linejoin="round"/>';
       }).join('');
-  return '<svg class="pentagon" viewBox="0 0 24 24" aria-hidden="true">' + inner + '</svg>';
+  const label = (done ? 'Reviewed · difficulty ' : 'Difficulty ') + v + ' of 5';
+  return '<svg class="pentagon" viewBox="0 0 24 24" role="img" aria-label="' + label + '"><title>'
+    + label + '</title>' + inner + '</svg>';
 }
 
 // A path as "dir/" (quiet) + "name" (strong); textContent stays the full path.
@@ -1831,6 +1870,7 @@ function hunkBlock(file, h, standalone, noMark) {
 // Render a thread as its root comment card plus indented reply cards.
 function threadBlock(thread, rootNote) {
   const wrap = el('div', 'thread');
+  if (thread.root.id != null) wrap.dataset.threadId = thread.root.id;
   if (thread.root.resolved) wrap.classList.add('resolved');
   // Always build the bar + inner; CSS shows the bar and hides the inner only
   // when .resolved (and .open re-expands). This makes resolve a pure class
@@ -2042,6 +2082,10 @@ function fileBlock(path) {
     const head = el('div', 'file-head');
     head.append(pathLabel('file-path', path), el('span', 'tag plain', 'no longer in diff'));
     div.append(head);
+    // its comments and notes outlive the diff, so none silently vanish
+    (threadsByFile[path] || []).forEach(t => div.append(threadBlock(t,
+      t.root.line ? 'line ' + t.root.line + ', file no longer in diff' : 'file comment')));
+    (notesByFile[path] || []).forEach(n => div.append(noteCard(n)));
     return div;
   }
   const key = 'file:' + path + ':' + ((DATA.files[path] || {}).hash || '');
@@ -2130,10 +2174,14 @@ function fileBlock(path) {
     // show only what changed since the reviewer's mark-time snapshot,
     // with a toggle back to the full diff
     const bar = el('div', 'delta-bar');
-    bar.append(el('span', '', 'Showing changes since your review'));
+    const said = el('span');
+    bar.append(said);
     const tog = el('button', 'delta-toggle');
-    const setTogLabel = on => tog.innerHTML = FA_DIFF + '<span>'
-      + (on ? 'Show full diff' : 'Show changes since review') + '</span>';
+    const setTogLabel = on => {
+      said.textContent = on ? 'Showing changes since your review'
+                            : 'Showing the full diff · changed since your review';
+      tog.innerHTML = FA_DIFF + '<span>' + (on ? 'Show full diff' : 'Show changes since review') + '</span>';
+    };
     setTogLabel(true);
     tog.onclick = ev => {
       ev.stopPropagation();
@@ -2295,6 +2343,18 @@ function sinceGroups() {
   return groups;
 }
 
+// A commit subject that names files ("move a/b.py to c/b.py"): the paths stay
+// strong and the words around them go quiet, so the files stand out. A subject
+// with no paths in it reads as plain text.
+const PATHISH = /^[\w.@~-]*\/[\w./@~-]*[\w-]$|^[\w@~-]+\.[A-Za-z]\w{0,7}$/;
+function commitTitle(title) {
+  const t = el('span', 'since-title');
+  const words = title.split(/(\s+)/);
+  if (!words.some(w => PATHISH.test(w))) { t.textContent = title; return t; }
+  words.forEach(w => t.append(PATHISH.test(w) || !w.trim() ? w : el('span', 'quiet', w)));
+  return t;
+}
+
 // "3 new commits", the count in a pill. Without a commit (only uncommitted or
 // rewritten files) there's no count to show.
 function sinceTitle(into, groups) {
@@ -2314,10 +2374,8 @@ function sinceBlock(sec, groups) {
   meta.append(el('span', '', 'New since review  ·  ' + n + (n === 1 ? ' file' : ' files')));
   const h2 = el('h2');
   sinceTitle(h2, groups);
-  head.append(meta, h2, el('p', 'summary', 'Files that changed after you finished reviewing '
-    + 'them, under the commit that changed them last. A file you marked whole '
-    + 'shows only what is new since then. Marks here are the same marks as in '
-    + 'the sections below.'));
+  head.append(meta, h2, el('p', 'summary', 'Files changed since you reviewed them, by '
+    + 'commit. Marking one here marks it below too.'));
   const body = el('div', 'sec-body');
   groups.forEach(g => body.append(sinceGroup(g)));
   wrap.append(head, body);
@@ -2333,7 +2391,7 @@ function sinceGroup(g) {
     pill.append(el('code', 'sha', g.sha.slice(0, 7)), copyBtn(g.sha, 'Copy commit SHA'));
     head.append(pill);
   }
-  head.append(el('span', 'since-title', g.title));
+  head.append(commitTitle(g.title));
   div.append(head);
   if (g.note) div.append(el('p', 'summary', g.note));
   if (g.sha) {
@@ -2400,15 +2458,36 @@ function sectionBlock(sec, idx, total) {
   const head = el('div', 'sec-head');
   const meta = el('div', 'sec-meta');
   meta.dataset.pentFor = key;
-  meta.innerHTML = pentagon(sec.difficulty, false);
+  meta.innerHTML = pentagon(sec, false);
   const nf = new Set([...(sec.files || []), ...(sec.extra_hunks || []).map(e => e.file)]).size;
   const nh = coverEntries(sec).length;
+  // the section's comment count rides right next to its pentagon; it opens
+  // the comments drawer
+  // once every thread in it is resolved the badge stays, faded, a check for
+  // its count, so finished discussion can still be found
+  const threads = sectionComments(sec).filter(x => x.kind === 'comment').length;
+  let secCb = commentBadge(commentsInSection(sec));
+  if (!secCb && threads) {
+    secCb = el('span', 'comment-badge all-resolved');
+    secCb.innerHTML = FA_COMMENTS + FA_CHECK;
+    secCb.title = threads === 1 ? 'Its comment thread is resolved' : 'All ' + threads + ' comment threads resolved';
+  }
+  if (secCb) {
+    secCb.setAttribute('role', 'button');
+    secCb.tabIndex = 0;
+    secCb.title += ' · click to open the comments';
+    secCb.onclick = ev => {
+      ev.stopPropagation();
+      const item = document.querySelector('[data-nav-for="section:' + sec.id + '"]');
+      if (item) openDrawer(item, sec, 'comments');
+    };
+    keyActivate(secCb);
+    meta.append(secCb);
+  }
   meta.append(el('span', '', (idx ? 'Section ' + idx + ' of ' + total + '  ·  ' : '')
     + nf + (nf === 1 ? ' file' : ' files') + '  ·  ' + nh + (nh === 1 ? ' hunk' : ' hunks')));
   head.append(meta, el('h2', '', sec.title));
   if (sec.summary) head.append(el('p', 'summary', sec.summary));
-  const secCb = commentBadge(commentsInSection(sec));
-  if (secCb) head.append(secCb);
   const body = el('div', 'sec-body');
 
   // Section diagram, when Claude drew one for this section (hard sections only).
@@ -2523,7 +2602,7 @@ function navItem(sec) {
   a.dataset.navFor = 'section:' + sec.id;
   keyActivate(a);
   const icon = el('div', 'nav-icon');
-  icon.innerHTML = sec.id === '_since' ? FA_COMMIT : pentagon(sec.difficulty, false);
+  icon.innerHTML = sec.id === '_since' ? FA_COMMIT : pentagon(sec, false);
   const main = el('div', 'nav-main');
   const row = el('div', 'nav-title-row');
   const more = el('button', 'nav-more');
@@ -2543,6 +2622,7 @@ function navItem(sec) {
     const s = document.getElementById('sec-' + sec.id);
     s.classList.remove('collapsed');
     s.scrollIntoView({ block: 'start' });
+    pinSection(s);
   };
   return a;
 }
@@ -2553,7 +2633,21 @@ const secPaths = sec => {
   return paths;
 };
 
-// The ••• menu on a section row. Only "Show files" today; more to come.
+// Every mark that makes a section fully reviewed: each of its files, the hunks
+// it borrows from files it doesn't own, then the section itself (last, so the
+// coverage line never flashes on the way). "New since review" has no mark of
+// its own; its files are the whole of it.
+function sectionMarks(sec) {
+  return [...(sec.files || []).map(fileKey),
+          ...(sec.extra_hunks || []).map(e => [e.file, findHunk(e)])
+            .filter(([, h]) => h).map(([f, h]) => hunkKey(f, h)),
+          ...(sec.id === '_since' ? [] : ['section:' + sec.id])];
+}
+async function markSectionEverything(sec) {
+  for (const key of sectionMarks(sec)) if (!state[key]) await toggle(key);
+}
+
+// The ••• menu on a section row: show its files, or mark all of it reviewed.
 function openNavMenu(item, sec, btn) {
   const menu = $('#nav-menu');
   if (menu.classList.contains('open') && menu._for === item) { closeNavMenu(); return; }
@@ -2564,8 +2658,24 @@ function openNavMenu(item, sec, btn) {
   show.setAttribute('role', 'menuitem');
   show.innerHTML = FA_FOLDER_TREE;
   show.append(el('span', '', 'Show files'), el('span', 'cnt', String(secPaths(sec).length)));
-  show.onclick = ev => { ev.stopPropagation(); closeNavMenu(); openDrawer(item, sec); };
-  menu.append(show);
+  show.onclick = ev => { ev.stopPropagation(); closeNavMenu(); openDrawer(item, sec, 'files'); };
+  const talk = el('button');
+  talk.type = 'button';
+  talk.setAttribute('role', 'menuitem');
+  talk.innerHTML = FA_COMMENTS;
+  const nc = sectionComments(sec).length;
+  talk.append(el('span', '', nc ? 'Show comments' : 'No comments'), el('span', 'cnt', nc ? String(nc) : ''));
+  talk.disabled = !nc;
+  talk.onclick = ev => { ev.stopPropagation(); closeNavMenu(); openDrawer(item, sec, 'comments'); };
+  const all = el('button');
+  all.type = 'button';
+  all.setAttribute('role', 'menuitem');
+  all.innerHTML = FA_CIRCLE_CHECK;
+  const left = sectionMarks(sec).filter(k => !state[k]).length;
+  all.append(el('span', '', left ? 'Mark everything reviewed' : 'Everything reviewed'));
+  all.disabled = !left;
+  all.onclick = async ev => { ev.stopPropagation(); closeNavMenu(); await markSectionEverything(sec); };
+  menu.append(show, talk, all);
   placeMenu(menu, btn);
   menu._for = item;
   menu.classList.add('open');
@@ -2590,7 +2700,7 @@ function openFootMenu(btn) {
   if (menu.classList.contains('open') && menu._for === btn) { closeNavMenu(); return; }
   closeNavMenu();
   closeDrawer();
-  menu.replaceChildren(el('span', 'menu-label label', 'Appearance'));
+  menu.replaceChildren(el('span', 'menu-label panel-label', 'Appearance'));
   const seg = el('div', 'theme-seg');
   seg.setAttribute('role', 'radiogroup');
   seg.setAttribute('aria-label', 'Light / Dark mode');
@@ -2627,14 +2737,74 @@ function closeNavMenu() {
   menu._for = null;
 }
 
-// The files drawer: a second glass panel beside the bar, its pointer aimed at
-// the section it lists.
-function openDrawer(item, sec) {
+// Every comment thread and private note in a section, in file order then line.
+function sectionComments(sec) {
+  const order = secPaths(sec);
+  const inSec = (path, c) => (sec.files || []).includes(path)
+    || (sec.extra_hunks || []).some(e => {
+      if (e.file !== path) return false;
+      const h = findHunk(e);
+      return h && commentInHunk(c, h);
+    });
+  const out = [];
+  Object.entries(threadsByFile).forEach(([path, ts]) => ts.forEach(t => {
+    if (inSec(path, t.root)) out.push({ kind: 'comment', path, line: t.root.line, t });
+  }));
+  Object.entries(notesByFile).forEach(([path, ns]) => ns.forEach(n => {
+    if (inSec(path, n)) out.push({ kind: 'note', path, line: n.line, n });
+  }));
+  return out.sort((a, b) => (order.indexOf(a.path) - order.indexOf(b.path))
+    || ((a.line ?? 0) - (b.line ?? 0)));
+}
+
+// Scroll to a comment or note in the review, unfolding whatever hides it.
+function jumpToComment(sec, x) {
+  const sel = x.kind === 'note' ? '[data-note-id="' + x.n.id + '"]' : '[data-thread-id="' + x.t.root.id + '"]';
+  const node = document.querySelector('#sec-' + sec.id + ' ' + sel) || document.querySelector(sel);
+  if (!node) { jumpToFile(sec.id, x.path); return; }
+  for (let p = node; p; p = p.parentElement) p.classList?.remove('collapsed');
+  if (node.classList.contains('resolved')) node.classList.add('open');
+  node.scrollIntoView({ block: 'center' });
+  replay(node, 'flash');
+}
+
+function renderComments(sec, list) {
+  const items = sectionComments(sec);
+  if (!items.length) { list.append(el('div', 'fd-empty', 'No comments in this section.')); return; }
+  items.forEach(x => {
+    const row = el('div', 'fd-comment' + (x.kind === 'note' ? ' note' : '')
+      + (x.kind === 'comment' && x.t.root.resolved ? ' resolved' : ''));
+    row.innerHTML = x.kind === 'note' ? FA_PEN : FA_COMMENTS;
+    const main = el('div', 'fc-main');
+    main.append(el('span', 'fc-where', x.path + (x.line != null ? ':' + x.line : '')));
+    const who = el('span', 'fc-who', x.kind === 'note' ? 'Private note' : x.t.root.author);
+    if (x.kind === 'comment') {
+      const more = [x.t.replies.length && x.t.replies.length + (x.t.replies.length === 1 ? ' reply' : ' replies'),
+                    x.t.root.resolved && 'resolved'].filter(Boolean);
+      if (more.length) who.append(el('span', 'muted', ' · ' + more.join(' · ')));
+    }
+    main.append(who, el('span', 'fc-text', (x.kind === 'note' ? x.n.body : x.t.root.body) || ''));
+    row.append(main);
+    row.title = x.path + (x.line != null ? ':' + x.line : '');
+    row.onclick = ev => { ev.stopPropagation(); jumpToComment(sec, x); };
+    keyActivate(row);
+    list.append(row);
+  });
+}
+
+// The drawer: a second glass panel beside the bar, its pointer aimed at the
+// section it lists. One element in two modes (its files, or its comments), so
+// opening either replaces whatever was open.
+function openDrawer(item, sec, mode = 'files') {
   closeDrawer();
   const d = $('#files-drawer');
   const list = $('.fd-list', d);
   list.replaceChildren();
-  renderTree(fileTree(secPaths(sec)), sec, list, 0);
+  const label = mode === 'comments' ? 'Comments' : 'Files';
+  $('.fd-label', d).textContent = label;
+  d.setAttribute('aria-label', label);
+  if (mode === 'comments') renderComments(sec, list);
+  else renderTree(fileTree(secPaths(sec)), sec, list, 0);
   const nav = $('#nav').getBoundingClientRect();
   d.style.left = (nav.right + 24) + 'px';
   d.style.top = nav.top + 'px';
@@ -2644,7 +2814,7 @@ function openDrawer(item, sec) {
   item.querySelector('.nav-more').classList.add('on');
   d.classList.add('open');
   placePointer();
-  list.querySelector('.nav-file')?.focus();
+  list.querySelector('.nav-file, .fd-comment')?.focus();
 }
 function placePointer() {
   const d = $('#files-drawer');
@@ -2697,7 +2867,7 @@ function applyState() {
     n.classList.toggle('reviewed', fileReviewed(n.dataset.fileReview)));
   document.querySelectorAll('[data-pent-for]').forEach(n => {
     const sec = DATA.sections.find(x => 'section:' + x.id === n.dataset.pentFor);
-    if (sec) $('svg', n).outerHTML = pentagon(sec.difficulty, !!state[n.dataset.pentFor]);
+    if (sec) $('svg', n).outerHTML = pentagon(sec, !!state[n.dataset.pentFor]);
   });
   const setMeter = (item, done, total) => {
     $('.total', item).textContent = total;
@@ -2713,7 +2883,7 @@ function applyState() {
     const secDone = !!state['section:' + sec.id];
     if (item.classList.contains('done') !== secDone || !item.dataset.drawn) {
       item.dataset.drawn = '1';
-      $('.nav-icon', item).innerHTML = pentagon(sec.difficulty, secDone);
+      $('.nav-icon', item).innerHTML = pentagon(sec, secDone);
     }
     item.classList.toggle('done', secDone);
     setMeter(item, done, entries.length);
@@ -2754,8 +2924,9 @@ function applyState() {
   fill.style.width = 'max(20px, ' + (frac * 100) + '%)';
   fill.style.left = 'min(0px, calc(' + (frac * 100) + '% - 20px))';
   $('.total', bar).textContent = overall.size;
+  bar.style.setProperty('--frac', frac);
   if (!$('.ck', bar).innerHTML) $('.ck', bar).innerHTML = FA_CHECK;
-  bar.classList.toggle('covered', frac >= .9);
+  bar.classList.toggle('covered', frac >= .8);
   bar.classList.toggle('on', done);
   if (justFinished('fully-reviewed', done)) replay(bar, 'arrived');
   document.body.classList.toggle('all-done', done);
@@ -2801,21 +2972,31 @@ function build() {
     SINCE = { id: '_since', title: 'New since review',
               files: [...new Set(groups.flatMap(g => g.files))] };
     const item = navItem(SINCE);
-    item.classList.add('since');
+    item.classList.add('since', 'lead-end');
     $('.t', item).textContent = 'New since review';
     $('#sections-nav').append(item);
     $('#content').append(sinceBlock(SINCE, groups));
   }
-  DATA.sections.forEach((sec, i) => {
+  // unsectioned changes join New since review at the top, outside the numbering
+  const loose = DATA.sections.find(s => s.id === '_unsectioned');
+  if (loose) {
+    $('.nav-item.lead-end')?.classList.remove('lead-end');
+    const item = navItem(loose);
+    item.classList.add('lead-end');
+    $('#sections-nav').append(item);
+    $('#content').append(sectionBlock(loose, 0, 0));
+  }
+  numberedSections().forEach((sec, i, all) => {
     $('#sections-nav').append(navItem(sec));
-    $('#content').append(sectionBlock(sec, i + 1, DATA.sections.length));
+    $('#content').append(sectionBlock(sec, i + 1, all.length));
   });
   const cm = DATA.comments;
   if (cm && (cm.conversation || []).length) {
     const wrap = el('section', 'sec conv collapsed');
     const head = el('div', 'sec-head');
     const h2 = el('h2', '', 'PR #' + cm.pr + ' conversation');
-    h2.onclick = () => wrap.classList.toggle('collapsed');
+    head.onclick = () => wrap.classList.toggle('collapsed');
+    keyActivate(h2);   // the heading takes focus; the row holds a button of its own
     head.append(h2);
     const nc = cm.conversation.length;
     head.append(el('span', 'muted', nc + (nc === 1 ? ' comment' : ' comments')));
@@ -2864,23 +3045,40 @@ function build() {
 // padding tweak, or wrapping title can't desync the offset.
 // The side bar follows the reading: the section at the top of the column is
 // the bar's open row and its "n / N", and the list scrolls to keep it in view.
+// A section near the end may be too short to reach the top of the column, so
+// a section picked from the bar stays open until the reader scrolls on their
+// own, and scrolling to the very bottom opens the last section.
+let pinSection = () => {};
+function numberedSections() { return DATA.sections.filter(s => s.id !== '_unsectioned'); }
 function trackCurrentSection() {
+  const content = $('#content');
   const secs = [...document.querySelectorAll('#content > .sec[id]')];
-  const ids = DATA.sections.map(s => 'sec-' + s.id);
-  let cur = null;
+  const ids = numberedSections().map(s => 'sec-' + s.id);
+  let cur = null, pinned = null;
   const update = () => {
-    const top = $('#content').getBoundingClientRect().top + 120;
+    const top = content.getBoundingClientRect().top + 120;
     let pick = secs[0];
     for (const s of secs) if (s.getBoundingClientRect().top <= top) pick = s;
+    if (content.scrollTop > 0
+        && content.scrollTop + content.clientHeight >= content.scrollHeight - 2) pick = secs.at(-1);
+    if (pinned) pick = pinned;
     if (!pick || pick === cur) return;
     cur = pick;
     const key = 'section:' + pick.id.slice(4);
     document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('open', n.dataset.navFor === key));
     const i = ids.indexOf(pick.id);
-    $('#nav-pos').textContent = (i < 0 ? '–' : i + 1) + ' / ' + DATA.sections.length;
+    $('#nav-pos').textContent = (i < 0 ? '–' : i + 1) + ' / ' + ids.length;
     document.querySelector('.nav-item.open')?.scrollIntoView({ block: 'nearest' });
   };
-  $('#content').addEventListener('scroll', update, { passive: true });
+  content.addEventListener('scroll', update, { passive: true });
+  // Enter or Space on a bar row is the pick itself, not the reader moving on
+  const unpin = e => {
+    if (!pinned || (e.type === 'keydown' && e.target.closest?.('.nav-item'))) return;
+    pinned = null; update();
+  };
+  ['wheel', 'touchmove', 'keydown'].forEach(t => window.addEventListener(t, unpin, { passive: true }));
+  content.addEventListener('pointerdown', unpin);  // grabbing the scroll bar
+  pinSection = s => { pinned = s; update(); };
   update();
 }
 
