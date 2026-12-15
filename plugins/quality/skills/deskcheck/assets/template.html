@@ -280,7 +280,7 @@
   .sec-head .comment-badge { position:absolute; right:4px; top:0; }
   .sec-body { display:flex; flex-direction:column; gap:48px; padding-top:40px; }
   .sec-body:empty { display:none; }
-  .sec-end { display:flex; align-items:center; gap:12px; padding:32px 4px 0; }
+  .sec-end { display:flex; align-items:center; gap:12px; padding:32px 11px 0 4px; }
   .sec-end::before { content:''; flex:1; height:1px; background:var(--hair); }
   .collapsed > .sec-body, .collapsed > .file-body, .collapsed > .hunk-body,
   .collapsed > .delta-body, .collapsed > .delta-bar, .collapsed > .md-body { display:none; }
@@ -313,7 +313,9 @@
 
   /* ===== Files and hunks ===== */
   .file { display:flex; flex-direction:column; gap:10px; position:relative; }
-  .file-head { display:flex; align-items:center; gap:8px; padding:0 4px; cursor:pointer;
+  /* right padding lines its capsule up with the hunk capsules in the card below
+     (card border 1px + hunk-head padding 10px) */
+  .file-head { display:flex; align-items:center; gap:8px; padding:0 11px 0 4px; cursor:pointer;
                min-height:26px; position:relative; }
   .file-head .file-path { font-size:13px; line-height:18px; color:var(--ink); font-weight:500;
                           min-width:0; overflow-wrap:anywhere; }
@@ -669,7 +671,7 @@
   .sec.kbd-focus > .sec-head, .file.kbd-focus > .file-head {
     border-radius:14px; box-shadow:0 0 0 2px var(--accent); }
   .sec.kbd-focus > .sec-head { padding:16px 18px 16px 26px; margin:-16px -18px 0 -26px; }
-  .file.kbd-focus > .file-head { padding:8px 6px 8px 20px; margin:-8px -6px -8px -20px; }
+  .file.kbd-focus > .file-head { padding:8px 11px 8px 20px; margin:-8px 0 -8px -20px; }
   .hunk.kbd-focus { box-shadow:0 0 0 3px var(--ground), 0 0 0 5px var(--accent); z-index:2;
                     border-radius:13px; }
   .hunk.kbd-focus > .hunk-head { padding-left:28px; }
