@@ -5,6 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PR Review</title>
 <link rel="stylesheet" href="/assets/fonts.css">
+<script>
+// Resolve the saved theme (light | dark | auto) before first paint, so a dark
+// page never flashes light. Auto follows the OS, live.
+(() => {
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  const apply = () => {
+    let t = 'auto';
+    try { t = localStorage.getItem('deskcheck-theme') || 'auto'; } catch (e) { /* private mode */ }
+    document.documentElement.dataset.theme = t === 'auto' ? (mq.matches ? 'dark' : 'light') : t;
+    document.documentElement.dataset.themePref = t;
+  };
+  apply();
+  mq.addEventListener('change', apply);
+  window.applyTheme = apply;
+})();
+</script>
 <style>
   /* ===== Design tokens: light "Limestone", dark "Smoked Glass" ===== */
   :root {
@@ -37,9 +53,10 @@
     --mono:'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
     --nav-w:clamp(240px, 24vw, 340px);
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      color-scheme:dark;
+  /* the theme is chosen in the footer's ••• menu (Auto follows the OS); the
+     head script resolves it to data-theme before first paint */
+  :root[data-theme="dark"] {
+    color-scheme:dark;
       --ground:#24211E; --ground-glow:#3A342D; --ground-shade:#2F2A25;
       --glass-top:rgba(255,246,232,.10); --glass-bottom:rgba(255,246,232,.04);
       --glass-edge:rgba(255,255,255,.10); --glass-highlight:rgba(255,255,255,.08);
@@ -63,7 +80,6 @@
       --danger:#E38FA1; --scrim:rgba(0,0,0,.45); --fade:rgba(40,36,32,.95);
       --tk-kw:#E0A27E; --tk-str:#D4BE7A; --tk-cmt:#7D766D; --tk-fn:#A9B8E0;
       --tk-bi:#D9A27A; --tk-tag:#8CC29A; --tk-num:#D49AC4;
-    }
   }
   * { box-sizing:border-box; }
   button, textarea, input { font-family:inherit; }
@@ -227,6 +243,15 @@
   .pr-link svg.fa-icon { width:11px; height:11px; }
   .pr-link:hover { background:var(--accent-hover); text-decoration:underline; }
   .pr-link:focus-visible { outline:none; box-shadow:0 0 0 2px var(--accent); }
+  #foot-more { opacity:1; margin:0 -4px 0 0; }
+  .menu-label { display:block; padding:6px 10px 4px; color:var(--faint); }
+  .theme-seg { display:flex; gap:2px; margin:2px 4px 4px; padding:2px; border-radius:999px;
+               background:var(--more-hover); }
+  .theme-seg button { flex:1; justify-content:center; padding:5px 10px; border-radius:999px;
+                      font-size:12px; color:var(--muted); }
+  .theme-seg button:hover { background:none; color:var(--ink); }
+  .theme-seg button.on { background:var(--card-2); color:var(--ink);
+                         box-shadow:0 1px 2px rgba(60,48,36,.12); }
   #kbd-btn { margin-left:auto; width:28px; height:24px; border:none; border-radius:7px;
              background:none; color:var(--muted); cursor:pointer; display:flex;
              align-items:center; justify-content:center; }
@@ -305,6 +330,13 @@
   .file-head .hunks { font-family:var(--mono); font-size:12px; color:var(--faint); white-space:nowrap; }
   .file.reviewed.collapsed > .file-head .file-path { opacity:.7; }
   .file.gone > .file-head { cursor:default; }
+  /* a header that folds on click says so on hover: a soft wash behind it, and
+     its capsule's chevron lights up */
+  .file-head::before { content:''; position:absolute; inset:-5px -8px; z-index:-1;
+                       border-radius:10px; transition:background-color .12s; }
+  .file:not(.gone) > .file-head:hover::before { background:var(--more-hover); }
+  .file-head:hover .cap-toggle, .hunk-head:hover .cap-toggle { background:var(--more-hover); color:var(--ink); }
+  .file { isolation:isolate; }
   .file.gone .file-path { opacity:.55; text-decoration:line-through; }
   .file-body, .delta-body, .md-body, .hunk.standalone {
     border-radius:14px; background:var(--card); border:1px solid var(--hair-2);
@@ -319,6 +351,7 @@
   .hunk-head { display:flex; align-items:center; gap:10px; padding:8px 10px 8px 16px;
                background:var(--card-head); border-bottom:1px solid var(--hair-2); cursor:pointer; }
   .hunk.collapsed > .hunk-head { border-bottom:none; }
+  .hunk:not(.delta-hunk) > .hunk-head:hover { background:color-mix(in srgb, var(--accent) 6%, var(--card)); }
   .hunk-head .hunk-header { font-size:11.5px; line-height:22px; color:var(--faint); flex:1;
                             min-width:0; overflow-wrap:anywhere; }
   .hunk-head .file-path { font-size:13px; color:var(--ink); flex:none; }
@@ -602,7 +635,9 @@
   button.refresh:disabled { opacity:.6; cursor:default; }
   button.refresh.busy svg { animation:spin 1s linear infinite; }
   .sec.conv > .sec-head { flex-direction:row; align-items:center; gap:12px; }
-  .sec.conv > .sec-head h2 { flex:1; font-size:22px; line-height:28px; cursor:pointer; }
+  .sec.conv > .sec-head h2 { flex:1; font-size:22px; line-height:28px; cursor:pointer;
+                             transition:color .12s; }
+  .sec.conv > .sec-head h2:hover { color:var(--accent); }
   .sec.conv > .sec-body { gap:12px; padding-top:20px; }
   .sec.conv { margin-bottom:96px; }
   button.new-comments { align-self:flex-start; margin:12px 4px 0; padding:6px 12px; border-radius:999px;
@@ -697,7 +732,7 @@
                background:var(--note-strong); color:#fff; font-size:13px; font-weight:500;
                opacity:0; transition:opacity .2s; pointer-events:none;
                box-shadow:0 8px 20px -6px color-mix(in srgb, var(--note-strong) 50%, transparent); }
-  @media (prefers-color-scheme: dark) { #msg-toast { color:#1F1726; } }
+  :root[data-theme="dark"] #msg-toast { color:#1F1726; }
   #msg-toast.show { opacity:1; }
   .reconnect-overlay { position:fixed; inset:0; z-index:99; display:flex; align-items:center;
                        justify-content:center; background:var(--scrim); }
@@ -725,6 +760,7 @@
       <div id="overall" role="status"><div class="fill"></div><span class="total"></span><span class="ck"></span></div>
       <div class="actions" id="foot-actions">
         <button id="kbd-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"></button>
+        <button id="foot-more" class="nav-more" title="More" aria-label="More" aria-haspopup="menu"></button>
       </div>
     </footer>
   </aside>
@@ -2488,18 +2524,63 @@ function openNavMenu(item, sec, btn) {
   show.append(el('span', '', 'Show files'), el('span', 'cnt', String(secPaths(sec).length)));
   show.onclick = ev => { ev.stopPropagation(); closeNavMenu(); openDrawer(item, sec); };
   menu.append(show);
-  const r = btn.getBoundingClientRect();
-  menu.style.left = Math.max(8, r.right - 180) + 'px';
-  menu.style.top = (r.bottom + 6) + 'px';
+  placeMenu(menu, btn);
   menu._for = item;
   menu.classList.add('open');
   btn.classList.add('on');
   show.focus();
 }
+
+// Menus open to the right of the ••• that opened them, top-aligned with it,
+// flipped up when they'd run off the bottom of the window.
+function placeMenu(menu, btn) {
+  const r = btn.getBoundingClientRect();
+  menu.style.left = (r.right + 10) + 'px';
+  menu.style.top = '0px';
+  menu.classList.add('open');
+  const h = menu.offsetHeight;
+  menu.style.top = Math.max(8, Math.min(r.top - 6, innerHeight - h - 12)) + 'px';
+}
+
+// The footer's ••• menu: appearance today.
+function openFootMenu(btn) {
+  const menu = $('#nav-menu');
+  if (menu.classList.contains('open') && menu._for === btn) { closeNavMenu(); return; }
+  closeNavMenu();
+  closeDrawer();
+  menu.replaceChildren(el('span', 'menu-label label', 'Appearance'));
+  const seg = el('div', 'theme-seg');
+  seg.setAttribute('role', 'radiogroup');
+  seg.setAttribute('aria-label', 'Light / Dark mode');
+  const pref = document.documentElement.dataset.themePref || 'auto';
+  [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']].forEach(([val, label]) => {
+    const b = el('button', val === pref ? 'on' : '', label);
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(val === pref));
+    if (val === 'auto') b.title = 'Follow the system setting';
+    b.onclick = ev => {
+      ev.stopPropagation();
+      try { localStorage.setItem('deskcheck-theme', val); } catch (e) { /* private mode */ }
+      window.applyTheme();
+      seg.querySelectorAll('button').forEach(o => {
+        o.classList.toggle('on', o === b);
+        o.setAttribute('aria-checked', String(o === b));
+      });
+    };
+    seg.append(b);
+  });
+  menu.append(seg);
+  placeMenu(menu, btn);
+  menu._for = btn;
+  btn.classList.add('on');
+  seg.querySelector('.on')?.focus();
+}
 function closeNavMenu() {
   const menu = $('#nav-menu');
   menu.classList.remove('open');
-  if (menu._for && !menu._for.classList.contains('drawer-open'))
+  if (menu._for?.id === 'foot-more') menu._for.classList.remove('on');
+  else if (menu._for && !menu._for.classList.contains('drawer-open'))
     menu._for.querySelector('.nav-more')?.classList.remove('on');
   menu._for = null;
 }
@@ -2651,6 +2732,8 @@ function build() {
   $('#sub').innerHTML = FA_BRANCH;
   $('#sub').append(el('span', '', (DATA.branch || 'HEAD') + ' → ' + DATA.target));
   $('#kbd-btn').innerHTML = FA_KEYBOARD;
+  $('#foot-more').innerHTML = FA_ELLIPSIS;
+  $('#foot-more').onclick = ev => { ev.stopPropagation(); openFootMenu(ev.currentTarget); };
   $('.fd-close').innerHTML = FA_XMARK;
   if (DATA.comments && DATA.comments.url) {
     const a = el('a', 'pr-link');
@@ -2761,7 +2844,7 @@ function wireNavChrome() {
   fades();
   $('.fd-close').onclick = closeDrawer;
   document.addEventListener('click', ev => {
-    if (!ev.target.closest('#nav-menu')) closeNavMenu();
+    if (!ev.target.closest('#nav-menu, #foot-more')) closeNavMenu();
     if (!ev.target.closest('#files-drawer, #nav-menu, .nav-more')) closeDrawer();
   });
   window.addEventListener('resize', () => { closeNavMenu(); closeDrawer(); });

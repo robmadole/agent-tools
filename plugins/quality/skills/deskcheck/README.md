@@ -96,7 +96,8 @@ Built 2026-07-22 → 2026-07-24.
   half opens and closes it, the right half marks it reviewed (teal when on).
 - Keyboard focus is a teal ring with an **eye badge**: what `:` attaches when
   you message Claude.
-- Light and dark schemes (follows the OS), Geist / Geist Mono, and Font
+- Light and dark schemes — Light, Dark or Auto (follows the OS) from the
+  footer's ••• menu, remembered per browser — Geist / Geist Mono, and Font
   Awesome Pro Classic Regular icons throughout.
 
 ## Live repo awareness
