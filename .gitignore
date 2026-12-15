@@ -5,3 +5,4 @@ __pycache__/
 preview.html
 preview-*.html
 .env
+.impeccable/hook.cache.json

@@ -1,0 +1,61 @@
+<!doctype html>
+<title>Sign In</title>
+<style>
+  body { margin:0; font:16px/1.5 system-ui, sans-serif; color:#1f2328; background:#f6f8fa; }
+  main { max-width:760px; margin:40px auto; background:#fff; border:1px solid #d1d9e0; border-radius:12px; padding:32px 40px; }
+  h1 { margin:0 0 20px; font-size:28px; }
+  form { display:flex; flex-wrap:wrap; gap:14px 20px; align-items:center; }
+  label { display:flex; gap:8px; align-items:center; }
+  input[type=email], input[type=password], select { font:inherit; padding:8px 10px; border:1px solid #d1d9e0; border-radius:6px; }
+  button { font:inherit; font-weight:600; padding:8px 18px; border-radius:6px; border:1px solid #0969da; background:#0969da; color:#fff; cursor:pointer; }
+  [role=alert] { color:#cf222e; } [role=status] { color:#1a7f37; font-weight:600; }
+  .overview { display:grid; grid-template-columns:repeat(2, 1fr); gap:16px; margin:24px 0 32px; }
+  .overview div { background:#f6f8fa; border:1px solid #d1d9e0; border-radius:8px; padding:18px; height:220px; }
+  .overview b { display:block; margin-bottom:6px; }
+</style>
+<main id="signin">
+  <h1>Sign in</h1>
+  <form>
+    <label>Email <input type="email" name="email"></label>
+    <label>Password <input type="password" name="password"></label>
+    <button>Sign in</button>
+  </form>
+  <p id="error" role="alert" hidden>Invalid email or password</p>
+</main>
+<main id="dashboard" hidden>
+  <h1>Dashboard</h1>
+  <p id="welcome"></p>
+  <section class="overview" aria-label="Account overview">
+    <div><b>Usage</b>1,204 builds this month</div><div><b>Storage</b>3.2 GB of 10 GB</div>
+    <div><b>Team</b>4 members</div><div><b>Billing</b>Next invoice Jan 1</div>
+  </section>
+  <h2>Settings</h2>
+  <form>
+    <label>Plan <select name="plan"><option>Free</option><option>Pro</option></select></label>
+    <label><input type="checkbox" name="agree"> Agree to terms</label>
+    <button>Save</button>
+  </form>
+  <p id="saved" role="status"></p>
+</main>
+<script>
+  const [signin, dashboard] = document.querySelectorAll("main");
+  signin.querySelector("form").onsubmit = (e) => {
+    e.preventDefault();
+    const { email, password } = e.target.elements;
+    if (email.value !== "user@example.com" || password.value !== "password") {
+      document.getElementById("error").hidden = false;
+      return;
+    }
+    signin.hidden = true;
+    dashboard.hidden = false;
+    document.title = "Dashboard";
+    document.getElementById("welcome").textContent = `Welcome back, ${email.value}`;
+  };
+  dashboard.querySelector("form").onsubmit = (e) => {
+    e.preventDefault();
+    const { plan, agree } = e.target.elements;
+    document.getElementById("saved").textContent = agree.checked
+      ? `Settings saved: ${plan.value}`
+      : "You must agree to the terms";
+  };
+</script>

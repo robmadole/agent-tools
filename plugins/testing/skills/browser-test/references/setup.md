@@ -18,12 +18,16 @@ Ask the operator for the following:
 
 **Runner** (optional, default: `claude`): `claude` runs every scenario with a Claude subagent driving Playwright MCP. `jev` runs every scenario first with `scripts/jev-run.js`, which uses TypeSafe's Jev model. That's several times faster and uses no Claude tokens. Only the scenarios Jev can't settle go to Claude subagents. `jev` needs Google Chrome and a TypeSafe API key.
 
-**Reports** (optional): which reports each run produces — `["markdown"]`, `["visual"]`, or both. Leave the key out and runs produce the visual HTML report.
+**Reports** (optional): which reports each run produces by default — any of `"markdown"`, `"visual"` (a screenshot per step) and `"video"` (each scenario recorded and cut to its steps). Leave the key out and runs produce the visual HTML report. Every run asks to confirm these, so this only sets what's preselected. Video needs ffmpeg: `brew install ffmpeg` for cutting clips, and `npx playwright install ffmpeg` for recording.
 
 - `markdown` — the familiar `{directory}/results/*.md` report.
-- `visual` — one self-contained HTML page per run: a screenshot of every step, laid out as a filmstrip per scenario, with failures marked and un-run steps drawn as empty frames. Click any frame for the full-resolution image, then step through that scenario's frames with the arrows or ← →. Everything is embedded, so the file travels on its own.
+- `visual` — one HTML page per run: a screenshot of every step beside the scenario's steps, with failures marked and un-run steps drawn as empty frames. Click any frame for the full-resolution image, then step through that scenario's frames with the arrows or ← →.
 
-`visual` costs a screenshot and a record call on every step. Under the Jev runner that is a few milliseconds and no tokens; under the Claude runner it is two extra tool calls per step. A run of ~120 steps produces a 15-20MB HTML file, which `gzip -9` cuts by about a quarter.
+The HTML report is written to the run's folder, `{directory}/tmp/run-N/report.html`, beside the clips (`video/`) and screenshots (`frames/`) it links to. It is never committed: `{directory}/tmp/` is gitignored. To share a report, copy or zip its run folder.
+
+`visual` costs a screenshot and a record call on every step. Under the Jev runner that is a few milliseconds and no tokens; under the Claude runner it is two extra tool calls per step.
+
+`video` costs the Claude runner two tool calls per scenario (start and stop) and nothing per step; Jev records for free. The time a Claude runner spends thinking between steps is cut out, so a 50-second run plays back in about 10-15 seconds. Measured so far, a clip is smaller than the same scenario's screenshots (153 KB against 285 KB on the fixture; 651 KB against 918 KB on a busy docs page).
 
 ### 3. Write `.browser-tests.json`
 
@@ -44,7 +48,7 @@ Create the configuration file at the repository root:
 }
 ```
 
-Leave out `runner` and `jev` for the Claude runner. Leave out `reports` to get the visual HTML report, which is the default; set `["markdown"]` or `["markdown", "visual"]` to change that.
+Leave out `runner` and `jev` for the Claude runner. Leave out `reports` to get the visual HTML report, which is the default; set `["markdown"]`, `["markdown", "video"]` or any other mix to change that.
 
 The `furtherSetup` property is a path (relative to the repository root) to a file that documents project-specific testing context — things like test user credentials, seed data, special application states, or anything else that helps execute tests effectively.
 

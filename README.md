@@ -31,7 +31,7 @@ Testing tools for developing software.
 
 | Skill | Description |
 |-------|-------------|
-| **browser-test** | Orchestrate QA browser testing via Gherkin specs and Playwright MCP (up to 3 parallel instances). Run `/browser-test` in `create` mode (generate specs from a PR/feature) or `run` mode (execute existing specs). Needs [Bun](https://bun.sh). The optional Jev runner also needs Google Chrome and a TypeSafe API key; without them the run falls back to Claude and says how to fix it. |
+| **browser-test** | Orchestrate QA browser testing via Gherkin specs and Playwright MCP (up to 3 parallel instances). Run `/browser-test` in `create` mode (generate specs from a PR/feature) or `run` mode (execute existing specs). Each run asks for its runner, reports (HTML with video, HTML with screenshots, markdown) and focus checks (accessibility, responsive design). Video reports play each scenario beside its steps, with a pointer, typing and click ripples, and need ffmpeg. Responsive design replays every scenario at 320, 375 and 768px. The HTML report stays out of git, in the run's folder under the gitignored `{directory}/tmp/`, and the run offers to open it at the end. Needs [Bun](https://bun.sh). The optional Jev runner also needs Google Chrome and a TypeSafe API key; without them the run falls back to Claude and says how to fix it. |
 | **bug-hunter** | Time/count-boxed bug hunt against a feature branch, combining code reading with live browser verification, ending in a scored report. |
 | **jit-catch** | Generate catching tests for Elixir code changes to surface unintended behavioral regressions before they land. |
 

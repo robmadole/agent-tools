@@ -18,6 +18,8 @@ import crypto from "crypto";
 import { parseArgs } from "util";
 import { Database } from "bun:sqlite";
 import { AstBuilder, GherkinClassicTokenMatcher, Parser, compile } from "@cucumber/gherkin";
+import { checkFfmpeg, cutClip } from "./video-cut.js";
+import { DESKTOP } from "./responsive.js";
 
 const SCHEMA_BASE = `
 CREATE TABLE IF NOT EXISTS features (
@@ -38,9 +40,11 @@ CREATE TABLE IF NOT EXISTS steps (
   -- How the step was settled: helper | code | literal | model. Null for runners that don't report it. What it
   -- buys is a coverage number that moves between runs, which is the only way progressive helpers stay honest.
   lane TEXT,
-  -- functional | focus. Only functional attempts decide a verdict; a focus pass replays the same scenarios to
-  -- run its checks, and if its records counted, the last attempt would quietly replace the real one.
-  pass TEXT);
+  -- functional | focus | responsive. Only functional attempts decide a verdict; a focus pass replays the same
+  -- scenarios to run its checks, and if its records counted, the last attempt would quietly replace the real one.
+  pass TEXT,
+  -- The width a responsive replay played the scenario at. Null on every other pass.
+  width INTEGER);
 CREATE INDEX IF NOT EXISTS steps_scenario ON steps (feature, scenario, id);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 `;
@@ -55,15 +59,15 @@ CREATE TABLE IF NOT EXISTS findings (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, run_id TEXT NOT NULL,
   focus TEXT NOT NULL, feature TEXT NOT NULL, scenario TEXT NOT NULL, step TEXT NOT NULL,
   url TEXT, source TEXT NOT NULL, rule TEXT NOT NULL, impact TEXT NOT NULL,
-  target TEXT, summary TEXT NOT NULL, detail TEXT, wcag TEXT, png BLOB);
+  target TEXT, summary TEXT NOT NULL, detail TEXT, wcag TEXT, png BLOB, width INTEGER);
 `;
 const SCHEMA = SCHEMA_BASE + ADDED_TABLES;
 
 const STATUSES = new Set(["passed", "failed", "skipped"]);
-const PASSES = new Set(["functional", "focus"]);
+const PASSES = new Set(["functional", "focus", "responsive"]);
 // The orchestrator's phases, in SKILL.md order. run.db is the one place a run's status lives, and the phases
 // with no steps of their own (repair analysis, flaky review, reporting) would otherwise look like a stall.
-const PHASES = ["specs", "execute", "repair", "helpers", "focus", "flaky", "report", "gaps", "done"];
+const PHASES = ["specs", "execute", "repair", "helpers", "focus", "responsive", "flaky", "report", "gaps", "done"];
 // axe-core's four levels. Every focus uses them, so findings from different foci sort on one scale.
 const IMPACTS = ["critical", "serious", "moderate", "minor"];
 // axe: from axe-core. measurement: a number a focus snippet measured (overflow px, target size). judgment: a
@@ -167,10 +171,15 @@ export function claimRun(directory) {
 // runner's short dispatch prompt lists its own.
 const PER_RUNNER = ["{file path}", "{playwright tool prefix}", "{actors}", "{report command}", "{helper context}",
                     "{scenarios}", "{testdata context}", "{finding command}"];
-export function writeRunner(runDir, { pass, config, shots, foci }) {
-  if (!["functional", "focus"].includes(pass)) die("--pass must be functional or focus");
+export function writeRunner(runDir, { pass, config, shots, foci, video, width, measure }) {
+  if (!["functional", "focus", "responsive"].includes(pass)) die("--pass must be functional, focus or responsive");
+  if ((pass === "responsive") !== Boolean(width)) die("--width goes with --pass responsive, and only with it");
+  if (measure && pass !== "functional") die("--measure goes with --pass functional, and only with it");
   const skill = path.join(import.meta.dir, "..");
   const read = (...p) => fs.readFileSync(path.join(skill, ...p), "utf8");
+  const body = (n) => read("foci", `${n}.md`).replace(/^---\n[\s\S]*?\n---\n/, "");
+  // A focus whose frontmatter says `pass: responsive` runs in its own replay, one per width, not in the focus pass.
+  const ownPass = (n) => read("foci", `${n}.md`).match(/^---\n[\s\S]*?^pass:\s*(\S+)/m)?.[1] ?? null;
   const cfgPath = path.resolve(config ?? ".browser-tests.json");
   if (!fs.existsSync(cfgPath)) die(`No config at ${cfgPath}`);
   const cfg = JSON.parse(fs.readFileSync(cfgPath, "utf8"));
@@ -181,17 +190,37 @@ export function writeRunner(runDir, { pass, config, shots, foci }) {
   let focusChecks = "";
   if (pass === "focus") {
     const names = (foci ?? "").split(",").map((f) => f.trim()).filter(Boolean);
-    if (!names.length) die("--foci is required for the focus pass, e.g. --foci accessibility,responsive");
+    if (!names.length) die("--foci is required for the focus pass, e.g. --foci accessibility");
     // Code the runner runs in the page resolves relative paths against the MCP server's working directory.
     const focusDir = path.resolve(runDir, "focus");
     fs.mkdirSync(focusDir, { recursive: true });
     const bodies = names.map((n) => {
       if (!fs.existsSync(path.join(skill, "foci", `${n}.md`))) die(`No focus named ${n} in ${path.join(skill, "foci")}`);
-      return read("foci", `${n}.md`).replace(/^---\n[\s\S]*?\n---\n/, "");
+      if (ownPass(n)) die(`The ${n} focus runs in its own pass: report.js runner --pass ${ownPass(n)}`);
+      return body(n);
     });
     focusChecks = [read("references", "focus-pass.md"), ...bodies].join("\n\n")
       .split("{focus dir}").join(focusDir)
       .split("{axe path}").join(path.join(skill, "foci", "vendor", "axe.min.js"));
+  } else if (pass === "responsive") {
+    const dir = path.resolve(runDir, "responsive");
+    fs.mkdirSync(dir, { recursive: true });
+    focusChecks = body("responsive").split("{responsive dir}").join(dir);
+  } else if (measure) {
+    // Responsive design is on: the functional run is its desktop width, so it measures its own states there, with
+    // the replay's own instructions for it, instead of a 1280 replay repeating the whole run.
+    const dir = path.resolve(runDir, "responsive");
+    fs.mkdirSync(dir, { recursive: true });
+    const text = body("responsive");
+    const from = text.indexOf("### At each transition"), to = text.indexOf("### What this can't tell you");
+    if (from < 0 || to < 0) die("foci/responsive.md has no \"At each transition\" section to measure with");
+    focusChecks = `## Responsive measurements at ${DESKTOP}px
+
+Responsive design is on for this run. The other widths get replays of their own later; this run is the desktop
+width, so check each state it reaches here. Play every step exactly as above, and don't resize the browser.
+Nothing below changes a verdict: a layout problem is a finding, never a failed step.
+
+${text.slice(from, to).trim()}`.split("{responsive dir}").join(dir).split("{width}").join(String(DESKTOP));
   }
   const values = {
     "{base URL}": cfg.baseURL,
@@ -199,13 +228,21 @@ export function writeRunner(runDir, { pass, config, shots, foci }) {
     "{further setup}": further ? fs.readFileSync(further, "utf8") : "",
     "{verification tools}": (cfg.verificationTools ?? []).map((t) => `- ${t}`).join("\n"),
     // The focus pass screenshots failed steps only, and focus-pass.md says how.
-    "{screenshot instructions}": shots && pass === "functional"
-      ? read("references", "screenshot-instructions.md").split("{run dir}").join(runDir) : "",
+    "{screenshot instructions}": [
+      shots && pass !== "focus"
+        ? read("references", "screenshot-instructions.md").split("{run dir}").join(runDir) : "",
+      // Absolute, since the bridge resolves it in the MCP server's process, whose working directory isn't always
+      // the project.
+      video && pass !== "focus"
+        ? read("references", "video-instructions.md").split("{run dir}").join(path.resolve(runDir)) : "",
+    ].filter(Boolean).join("\n\n"),
     "{focus checks}": focusChecks,
   };
   let text = read("references", "runner-prompt.md");
   for (const [k, v] of Object.entries(values)) text = text.split(k).join(v);
-  const out = path.join(runDir, `runner-${pass}.md`);
+  text = text.split("{video width}").join(width ? `, width: ${Number(width)}` : "")
+    .split("{width}").join(String(width ?? ""));
+  const out = path.join(runDir, pass === "responsive" ? `runner-responsive-${Number(width)}.md` : `runner-${pass}.md`);
   fs.writeFileSync(out, text);
   const left = [...new Set(text.match(/(?<!\$)\{[a-z ]+\}/g) ?? [])].filter((k) => !PER_RUNNER.includes(k));
   return { file: path.resolve(out), chars: text.length, per_runner: PER_RUNNER.filter((k) => text.includes(k)),
@@ -251,7 +288,11 @@ export const openRun = (runDir) => {
   const columns = db.query("PRAGMA table_info(steps)").all().map((c) => c.name);
   if (!columns.includes("lane")) db.exec("ALTER TABLE steps ADD COLUMN lane TEXT");
   if (!columns.includes("pass")) db.exec("ALTER TABLE steps ADD COLUMN pass TEXT");
+  if (!columns.includes("width")) db.exec("ALTER TABLE steps ADD COLUMN width INTEGER");
   db.exec(ADDED_TABLES);
+  if (!db.query("PRAGMA table_info(findings)").all().some((c) => c.name === "width")) {
+    db.exec("ALTER TABLE findings ADD COLUMN width INTEGER");
+  }
   return db;
 };
 
@@ -260,11 +301,13 @@ export const openRun = (runDir) => {
 export function recordStep(db, r) {
   if (!STATUSES.has(r.status)) die(`--status must be one of ${[...STATUSES].join(", ")}`);
   if (r.pass && !PASSES.has(r.pass)) die(`--pass must be one of ${[...PASSES].join(", ")}`);
+  if ((r.pass === "responsive") !== Boolean(r.width)) die("--width goes with --pass responsive, and only with it");
   db.prepare(
-    `INSERT INTO steps (ts, run_id, runner, feature, scenario, step, status, reason, png, lane, pass)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO steps (ts, run_id, runner, feature, scenario, step, status, reason, png, lane, pass, width)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(Date.now(), r.runId ?? "1", r.runner ?? "claude", r.feature, r.scenario,
-        r.step, r.status, r.reason ?? null, r.screenshot ?? null, r.lane ?? null, r.pass ?? null);
+        r.step, r.status, r.reason ?? null, r.screenshot ?? null, r.lane ?? null, r.pass ?? null,
+        r.width ? Number(r.width) : null);
 }
 
 const inManifest = (db, feature, scenario) =>
@@ -308,11 +351,12 @@ function fromAxe(result) {
   return { findings, incomplete, dropped };
 }
 
-function recordFindings(db, defaults, items) {
+// Exported so jev-run.js records its responsive measurements in-process.
+export function recordFindings(db, defaults, items) {
   const put = db.prepare(
     `INSERT INTO findings (ts, run_id, focus, feature, scenario, step, url, source, rule, impact, target, summary,
-                           detail, wcag, png)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+                           detail, wcag, png, width)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const rows = items.map((i) => {
     const r = { ...defaults, ...Object.fromEntries(Object.entries(i).filter(([, v]) => v != null)) };
     for (const f of ["focus", "feature", "scenario", "step", "rule", "summary"]) {
@@ -335,7 +379,7 @@ function recordFindings(db, defaults, items) {
     for (const r of rows) {
       put.run(Date.now(), r.runId ?? "1", r.focus, r.feature, r.scenario, r.step, r.url ?? null,
               r.source, r.rule, r.impact, r.target ?? null, r.summary, r.detail ?? null,
-              r.wcag ?? null, r.screenshot ?? null);
+              r.wcag ?? null, r.screenshot ?? null, r.width ? Number(r.width) : null);
     }
   })();
   return rows.length;
@@ -388,7 +432,7 @@ function consistency(sc, rows, flag) {
 // URL: testdata ids land in query strings and paths often enough that keying on the whole URL would split it.
 function groupFindings(db) {
   const rows = db.query(`
-    SELECT id, focus, feature, scenario, step, url, source, rule, impact, target, summary, detail, wcag,
+    SELECT id, focus, feature, scenario, step, url, source, rule, impact, target, summary, detail, wcag, width,
            png IS NOT NULL AS has_png
       FROM findings ORDER BY id`).all();
   const pathOf = (u) => { try { return new URL(u).pathname; } catch { return u ?? null; } };
@@ -406,7 +450,8 @@ function groupFindings(db) {
     if (p && !g.paths.includes(p)) g.paths.push(p);
     if (IMPACTS.indexOf(r.impact) < IMPACTS.indexOf(g.impact)) g.impact = r.impact;
     g.occurrences.push({ id: r.id, feature: r.feature, scenario: r.scenario, step: r.step, url: r.url,
-                         has_png: Boolean(r.has_png) });
+                         ...(r.width && { width: r.width }), has_png: Boolean(r.has_png) });
+    if (r.width && !(g.widths ??= []).includes(r.width)) g.widths.push(r.width);
   }
   const list = [...groups.values()].sort((a, b) =>
     IMPACTS.indexOf(a.impact) - IMPACTS.indexOf(b.impact) || b.occurrences.length - a.occurrences.length);
@@ -435,11 +480,13 @@ function summarize(db) {
       FROM steps s JOIN last l ON s.feature = l.feature AND s.scenario = l.scenario
      WHERE s.run_id = (SELECT run_id FROM steps WHERE id = l.mid) AND ${FUNCTIONAL.replaceAll("pass", "s.pass")}
      ORDER BY s.id`).all();
-  // Every attempt, both passes, for the inconsistency check. No png: this is only ever read for verdicts.
+  // Every functional and focus attempt, for the inconsistency check. A responsive replay is left out: a step that
+  // can't be done at 320px is a finding about the layout, not a scenario that comes and goes. No png: this is only
+  // ever read for verdicts.
   const history = db.query(`
     SELECT id, run_id, runner, COALESCE(pass, 'functional') AS pass, feature, scenario, step, status, reason,
            png IS NOT NULL AS has_png
-      FROM steps ORDER BY id`).all();
+      FROM steps WHERE COALESCE(pass, 'functional') != 'responsive' ORDER BY id`).all();
   const flags = new Map(db.query("SELECT feature, scenario, flaky, reason FROM flags").all()
     .map((f) => [`${f.feature}\u0000${f.scenario}`, f]));
 
@@ -503,6 +550,7 @@ function summarize(db) {
   const modelFree = laneTotal - (lanes.model ?? 0);
 
   const findings = groupFindings(db);
+  const responsive = responsiveReplays(db, scenarios);
 
   // A background step failing across N scenarios is one broken thing, not N bugs. Phase 2b would
   // otherwise read the source and investigate the same root cause once per scenario.
@@ -527,6 +575,10 @@ function summarize(db) {
       inconsistent: out.filter((s) => s.inconsistent).length,
       flaky: out.filter((s) => s.flaky).length,
       findings: findings.total,
+      ...(responsive.length && { responsive: {
+        replays: responsive.reduce((n, r) => n + r.widths.length, 0),
+        broke: responsive.reduce((n, r) => n + r.widths.filter((w) => w.verdict !== "passed").length, 0),
+      } }),
     },
     features: [...featureNames].map(([file, name]) => ({
       file, name,
@@ -540,14 +592,70 @@ function summarize(db) {
       feature: s.feature, scenario: s.name, flaky: s.flaky, flaky_reason: s.flaky_reason, attempts: s.attempts,
     })),
     findings,
+    // Each scenario as the responsive replay played it, one attempt per width: the latest at that width.
+    responsive,
     orphan_records: orphans,
     generated_at: Date.now(),
   };
 }
 
-function build(db, runDir, outFile) {
+// The latest responsive attempt per scenario and width. Its verdict is how the scenario fared at that width, which
+// never touches the scenario's real verdict.
+function responsiveReplays(db, scenarios) {
+  const rows = db.query(`
+    SELECT id, ts, run_id, runner, feature, scenario, step, status, reason, lane, width,
+           png IS NOT NULL AS has_png
+      FROM steps WHERE pass = 'responsive' ORDER BY id`).all();
+  const attempts = new Map();
+  for (const r of rows) {
+    const k = `${r.feature}\u0000${r.scenario}\u0000${r.width}`;
+    // A later run_id at the same width replaces the earlier attempt: a Claude re-run of a Jev leftover.
+    const a = attempts.get(k);
+    if (!a || a.run_id !== r.run_id) attempts.set(k, { run_id: r.run_id, runner: r.runner, width: r.width, rec: [] });
+    attempts.get(k).rec.push(r);
+  }
+  const out = [];
+  for (const sc of scenarios.values()) {
+    const widths = [];
+    for (const a of attempts.values()) {
+      if (a.rec[0].feature !== sc.feature || a.rec[0].scenario !== sc.name) continue;
+      const steps = sc.expected.map((e, i) => {
+        const r = a.rec[i];
+        return { position: i, text: e.step, origin: e.origin, status: r ? r.status : "not_recorded",
+                 reason: r?.reason ?? null, step_id: r?.id ?? null, has_png: Boolean(r?.has_png), lane: r?.lane ?? null,
+                 drift: r && r.step !== e.step ? r.step : null };
+      });
+      const failed = steps.find((s) => s.status === "failed");
+      const ts = a.rec.map((r) => r.ts);
+      widths.push({ width: a.width, runner: a.runner, run_id: a.run_id, verdict: verdictOf(a.rec, sc.expected.length),
+                    recorded_steps: a.rec.length, expected_steps: sc.expected.length,
+                    failed_step: failed?.text ?? null, failure_reason: failed?.reason ?? null,
+                    elapsed_ms: ts.length > 1 ? Math.max(...ts) - Math.min(...ts) : null, steps });
+    }
+    if (widths.length) out.push({ feature: sc.feature, name: sc.name, widths: widths.sort((x, y) => x.width - y.width) });
+  }
+  return out;
+}
+
+// The report is written into the run folder, beside the media it links to: report.html, frames/<hash>.png for the
+// screenshots (run.db holds them as blobs, and Jev never writes them to disk), and the cut clips already in video/.
+// Nothing is embedded, so the HTML stays small and loads over file:// with no server. The folder is gitignored
+// with the rest of {directory}/tmp, and copying it copies a working report.
+function build(db, runDir) {
   const data = summarize(db);
   const images = {};
+  const framesDir = path.join(runDir, "frames");
+  // Rebuilt from scratch every time: a scenario re-run since the last build drops frames nothing links to now.
+  fs.rmSync(framesDir, { recursive: true, force: true });
+  fs.mkdirSync(framesDir, { recursive: true });
+  const frame = (bytes) => {
+    const hash = crypto.createHash("sha1").update(bytes).digest("hex").slice(0, 16);
+    if (!(hash in images)) {
+      fs.writeFileSync(path.join(framesDir, `${hash}.png`), bytes);
+      images[hash] = `frames/${hash}.png`;
+    }
+    return hash;
+  };
   const png = new Map(db.query("SELECT id, png FROM steps WHERE png IS NOT NULL").all()
     .map((r) => [r.id, r.png]));
   // Two things keep the file honest but small. Only the winning attempt is walked, so a scenario
@@ -556,12 +664,14 @@ function build(db, runDir, outFile) {
   // unchanged, so a real 171-frame run held only 66 distinct images — 14.1MB of PNG down to 5.3MB.
   // Every step still gets its own frame in the filmstrip; they just share the bytes.
   let frames = 0;
-  for (const f of data.features) for (const s of f.scenarios) for (const st of s.steps) {
+  const allSteps = [
+    ...data.features.flatMap((f) => f.scenarios.flatMap((s) => s.steps)),
+    ...data.responsive.flatMap((r) => r.widths.flatMap((w) => w.steps)),
+  ];
+  for (const st of allSteps) {
     const bytes = st.step_id && png.get(st.step_id);
     if (!bytes) continue;
-    const hash = crypto.createHash("sha1").update(bytes).digest("base64url").slice(0, 16);
-    if (!(hash in images)) images[hash] = `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
-    st.img = hash;
+    st.img = frame(bytes);
     frames++;
   }
   // Findings carry their own screenshot (the element at fault, or the page at the width that broke). They go
@@ -571,12 +681,12 @@ function build(db, runDir, outFile) {
   for (const g of data.findings.groups) for (const o of g.occurrences) {
     const bytes = findingPng.get(o.id);
     if (!bytes) continue;
-    const hash = crypto.createHash("sha1").update(bytes).digest("base64url").slice(0, 16);
-    if (!(hash in images)) images[hash] = `data:image/png;base64,${Buffer.from(bytes).toString("base64")}`;
-    o.img = hash;
+    o.img = frame(bytes);
   }
   data.images = images;
   data.frames = frames;
+  const video = collectClips(runDir);
+  data.videos = video.clips;
   const template = path.join(import.meta.dir, "..", "assets", "template.html");
   if (!fs.existsSync(template)) die(`Missing report template at ${template}`);
   // Step text and failure reasons carry content straight out of the app under test, so a page that
@@ -584,8 +694,43 @@ function build(db, runDir, outFile) {
   const payload = JSON.stringify(data).replace(/</g, "\\u003c");
   // A function, not the string: `$&` or `$'` in a failure reason or an axe summary would otherwise be read as a
   // replacement pattern and corrupt the JSON.
+  const outFile = path.join(runDir, "report.html");
   fs.writeFileSync(outFile, fs.readFileSync(template, "utf8").replace("__DATA__", () => payload));
-  return { out: outFile, bytes: fs.statSync(outFile).size, frames, images: Object.keys(images).length };
+  return { out: path.resolve(outFile), bytes: fs.statSync(outFile).size, frames, images: Object.keys(images).length,
+           ...(video.count && { clips: video.count, clip_bytes: video.bytes, cut: video.cut }),
+           ...(video.problems.length && { video_problems: video.problems }) };
+}
+
+// The recordings in <run>/video, cut into clips (any recording newer than its clip is cut again, so a scenario
+// re-run in Phase 2b shows its latest attempt) and keyed by feature and scenario for the template. A two-actor
+// scenario has one clip per actor. The report links each clip where it is, by its path relative to the run folder.
+function collectClips(runDir) {
+  const dir = path.join(runDir, "video");
+  const out = { clips: {}, count: 0, bytes: 0, cut: 0, problems: [] };
+  if (!fs.existsSync(dir)) return out;
+  const mtime = (f) => (fs.existsSync(f) ? fs.statSync(f).mtimeMs : 0);
+  let ffmpeg = null;
+  for (const webm of fs.readdirSync(dir).filter((f) => f.endsWith(".webm")).sort()) {
+    const base = path.join(dir, webm.replace(/\.webm$/, ""));
+    if (mtime(base + ".mp4") >= mtime(base + ".webm") && mtime(base + ".steps.json") >= mtime(base + ".mp4")) continue;
+    try {
+      ffmpeg ??= (checkFfmpeg(), true);
+      cutClip(base + ".webm");
+      out.cut++;
+    } catch (e) {
+      out.problems.push(`${webm}: ${e.message}`);
+    }
+  }
+  for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".steps.json")).sort()) {
+    const clip = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
+    const mp4 = path.join(dir, clip.video);
+    if (!fs.existsSync(mp4)) continue;
+    const key = `${clip.feature}\u0000${clip.scenario}`;
+    (out.clips[key] ??= []).push({ ...clip, src: `video/${encodeURIComponent(clip.video)}` });
+    out.count++;
+    out.bytes += fs.statSync(mp4).size;
+  }
+  return out;
 }
 
 // jev-run.js imports recordStep/pickleName from here, so the CLI only runs when this file is
@@ -608,6 +753,7 @@ const { values: opts, positionals } = parseArgs({
     screenshot: { type: "string" },
     lane: { type: "string" },
     pass: { type: "string" },
+    width: { type: "string" },
     flaky: { type: "string" },
     focus: { type: "string" },
     source: { type: "string" },
@@ -623,6 +769,8 @@ const { values: opts, positionals } = parseArgs({
     config: { type: "string" },
     foci: { type: "string" },
     shots: { type: "boolean", default: false },
+    video: { type: "boolean", default: false },
+    measure: { type: "boolean", default: false },
     from: { type: "string" },
     out: { type: "string" },
     steps: { type: "boolean", default: false },
@@ -633,22 +781,23 @@ const cmd = positionals[0];
 const USAGE = `usage: report <claim|runner|phase|init|record|flag|finding|summary|build> --run <dir> [...]
 
   claim   --dir <directory>                       take the next run number; prints {"n", "run"}
-  runner  --run <dir> --pass functional|focus [--config .browser-tests.json] [--shots] [--foci a,b]
-                                                  write <dir>/runner-<pass>.md with the shared values filled in
+  runner  --run <dir> --pass functional|focus|responsive [--config .browser-tests.json] [--shots] [--video]
+          [--foci a,b] [--width N, with --pass responsive] [--measure, with --pass functional]
+                                                  write <dir>/runner-<pass>[-<width>].md with the shared values filled in
   phase   --run <dir> --name ${PHASES.join("|")}
                                                   mark the phase the orchestrator is entering
   init    --run <dir> <spec.feature ...>          write the manifest of expected scenarios
   record  --run <dir> --feature F --scenario S --step "..." --status passed|failed
           [--run-id ID] [--runner N] [--reason R] [--screenshot PATH] [--lane helper|model]
-          [--pass functional|focus]
+          [--pass functional|focus|responsive] [--width N, with --pass responsive]
   flag    --run <dir> --feature F --scenario S --flaky true|false [--reason R]
   finding --run <dir> --focus NAME --feature F --scenario S --step "..."
           --rule R --impact critical|serious|moderate|minor --summary "..."
           [--source axe|measurement|judgment] [--url U] [--target SELECTOR] [--detail D] [--wcag TAGS]
-          [--screenshot PATH] [--run-id ID]
+          [--screenshot PATH] [--run-id ID] [--width N]
           --from FILE  instead of --rule/--impact/--summary: an axe.run() result, or an array of findings
   summary --run <dir>                             reconciled verdicts and totals, as JSON
-  build   --run <dir> --out <file.html>           one self-contained HTML report`;
+  build   --run <dir>                             the HTML report, written to <dir>/report.html`;
 if (!cmd || !["claim", "runner", "phase", "init", "record", "flag", "finding", "summary", "build"].includes(cmd)) die(USAGE);
 if (cmd !== "claim" && !opts.run) die("--run <dir> is required");
 
@@ -658,7 +807,8 @@ if (cmd === "claim") {
 
 } else if (cmd === "runner") {
   console.log(JSON.stringify(writeRunner(opts.run, { pass: opts.pass, config: opts.config, shots: opts.shots,
-                                                     foci: opts.foci })));
+                                                     foci: opts.foci, video: opts.video, width: opts.width,
+                                                     measure: opts.measure })));
 
 } else if (cmd === "phase") {
   if (!opts.name) die("--name is required for phase");
@@ -687,7 +837,7 @@ if (cmd === "claim") {
   recordStep(db, {
     runId: opts["run-id"], runner: opts.runner, feature: opts.feature, scenario: opts.scenario,
     step: opts.step, status: opts.status, reason: opts.reason, screenshot: png, lane: opts.lane,
-    pass: opts.pass,
+    pass: opts.pass, width: opts.width,
   });
   db.close();
   console.log(`recorded ${opts.status}: ${opts.step}`);
@@ -711,7 +861,7 @@ if (cmd === "claim") {
     runId: opts["run-id"], focus: opts.focus, feature: opts.feature,
     scenario: opts.scenario, step: opts.step, url: opts.url, source: opts.source, rule: opts.rule,
     impact: opts.impact, target: opts.target, summary: opts.summary, detail: opts.detail, wcag: opts.wcag,
-    screenshot: png,
+    screenshot: png, width: opts.width,
   };
   let items = [{}];
   let incomplete = [];
@@ -743,6 +893,7 @@ if (cmd === "claim") {
         delete s.steps;
       }
     }
+    for (const r of data.responsive) for (const w of r.widths) delete w.steps;
     // A finding seen on 40 transitions is one decision for the orchestrator, not 40 rows to read.
     for (const g of data.findings.groups) {
       g.occurrence_count = g.occurrences.length;
@@ -753,9 +904,9 @@ if (cmd === "claim") {
   db.close();
 
 } else if (cmd === "build") {
-  if (!opts.out) die("--out <file.html> is required for build");
+  if (opts.out) die("build writes <run>/report.html; --out is gone");
   const db = openRun(opts.run);
-  console.log(JSON.stringify(build(db, opts.run, opts.out)));
+  console.log(JSON.stringify(build(db, opts.run)));
   db.close();
 
 }

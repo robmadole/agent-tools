@@ -12,7 +12,7 @@ You perform all roles directly — spec generation, reporting, gap analysis — 
 
 When `.browser-tests.json` sets `"runner": "jev"`, execution starts with `scripts/jev-run.js`, a script that drives the browser with TypeSafe's Jev model instead of a Claude subagent. It is several times faster and uses no Claude tokens. Scenarios it can't settle fall back to the Claude subagents.
 
-Before any test runs, the operator can opt into **foci**: extra disciplines, such as accessibility or responsive design, checked by replaying every scenario after the functional run. Each focus is a file in `foci/`. The replay also gives every scenario a second attempt, and scenarios whose attempts disagree for no reason anyone found are marked **flaky**. See Setup step 0c, Phase 2d and Phase 2e.
+Before any test runs, the operator can opt into **foci**: extra disciplines, such as accessibility or responsive design, checked by replaying every scenario after the functional run. Each focus is a file in `foci/`. The replay also gives every scenario a second attempt, and scenarios whose attempts disagree for no reason anyone found are marked **flaky**. See Setup step 0b, Phase 2d and Phase 2e.
 
 Underneath both runners sits `{directory}/playwright-helpers.js`: step phrasings mapped to Playwright code that runs with no model request at all. The Jev runner loads it with `--helpers`, the Claude runner calls it through `page.__runStep`, and it is the same function in both. A helper that can't settle a step defers to the model rather than failing it, so the file is only ever an optimization — see Phase 2c, which grows it from what a run actually spent requests on.
 
@@ -82,6 +82,8 @@ Before proceeding, verify all of the following. If any check fails, stop immedia
      TypeSafe key are both here; otherwise `claude`, and every scenario goes to the Claude subagents. Use
      this value wherever this skill says `runner`, not the config's. Don't stop and don't ask: the run still
      happens, just slower and on Claude tokens.
+   - `available`: `{ "jev": …, "video": … }`, each `true` or the reason it can't run here. Setup step 0b
+     says so in the question, before anyone picks.
    - `hints`: what was skipped and how to get it back, one line each. Say nothing about them now. Phase 3
      shows them at the end of the run, when the operator is looking at results.
 
@@ -131,61 +133,64 @@ If `furtherSetup` is set, read that file (it is a path relative to the repositor
 
 `verificationTools` (optional) is an array of MCP tool names (or name prefixes) that runner subagents may use — in addition to Playwright — to verify external system state in `Then` steps (e.g. `["mcp__stripe__stripe_api_read", "mcp__stripe__stripe_api_search"]`). Treat these as **read-only** verification tools. If the key is absent or empty, runners stay Playwright-only. This value is substituted into the runner prompt as `{verification tools}` during agentic dispatch.
 
-### 0b. Choose report formats
+### 0b. Confirm the runner, reports and foci
 
-`reports` (optional) is an array naming what this run produces: `"markdown"`, `"visual"`, or both.
+The config holds the defaults; the operator confirms them for every run, Create or Run mode, before any test
+runs. One `AskUserQuestion` call, so it is one screen and not three interruptions. Leave a question out when the
+operator's request already answered it ("run it with video", "Jev only", "check accessibility too"), and say in
+one line what you took from the request.
 
-If the key is absent but the operator's request already names a format — "give me an HTML report",
-"visual report", "just the markdown" — take that as the answer and say which you picked. "HTML",
-"visual" and "a page I can look at" all mean `"visual"`; "markdown", "md" and "the usual report"
-mean `"markdown"`.
+**Runner** — single select. header "Runner", question "Which runner?"
+- "Claude": Claude subagents drive Playwright. Handles anything, costs tokens.
+- "Jev": TypeSafe's Jev runs every scenario first, fast and without Claude tokens; what it can't settle goes to
+  Claude. When Prerequisites step 4's `available.jev` isn't `true`, label it "Jev (can't run here)" and put
+  the reason in its description.
+- List the config's `runner` first (Claude when unset) and add " (saved default)" to its label.
 
-If the key is **absent** and they haven't said, use `["visual"]` without asking. Say which you
-picked in one line, and offer to persist it to `.browser-tests.json`.
+**Reports** — multiSelect. header "Reports", question "Which reports?"
+- "Video": each scenario recorded and cut to its steps, played beside them in the HTML report. Needs ffmpeg;
+  when `available.video` isn't `true`, label it "Video (needs ffmpeg)" and put the reason in its description.
+- "Visual": a screenshot per step, shown beside the steps in the HTML report.
+- "Markdown": the appendable text report in `{directory}/results/`.
+- Mark each value in the config's `reports` with " (saved default)". With no `reports` key, the default is
+  `["visual"]`. Video and Visual together put the screenshots under each clip's run details.
+- Nothing checked means the saved default.
 
-Visual is the default because it is the format people actually read: one self-contained HTML page,
-one screenshot per step, grouped into per-scenario filmstrips. It costs a screenshot and a record
-call per step, which the Jev runner pays almost nothing for and a Claude runner notices. Markdown is
-still there for the appendable textual record across runs — set `"reports": ["markdown"]`, or
-`["markdown", "visual"]` for both.
+**Foci** — multiSelect. A focus is a discipline the run checks on top of the specs, such as accessibility or
+responsive design. Each is a file in `foci/` in this skill's directory; adding a focus means adding a file.
+- List `{absolute path to this skill}/foci/*.md` (the `vendor/` directory holds no foci) and read each file's
+  frontmatter: `name`, `label`, `description`.
+- question: "Run any focus checks too? They replay every scenario after the functional run, so the run takes
+  longer." header: "Foci".
+- First option: label "Nothing extra", description "Functional run only. No replay, no focus checks." The UI
+  warns when a multiSelect is submitted with nothing checked, so the operator needs an explicit way to say no.
+- Then one option per focus: its `label`, with its `description`. Nothing starts checked, and the config never
+  pre-selects a focus: a focus runs only when the operator checks it on this run.
+- A question holds at most 4 options, and "Nothing extra" takes one. With more than 3 foci, the rest go in one
+  more question of up to 4, with question "More focus checks?" and header "Foci (cont.)". That is the call's
+  fourth question, the limit.
 
-Whatever they pick, **steps are always recorded.** Recording is what makes the pass/fail counts
-deterministic rather than something you tally by hand, and `report summary` is the source for both
-report formats. The `"visual"` choice only decides whether screenshots are captured alongside.
+**Reading the answers**
+- A dismissed dialog is not an answer. Ask again, once, the same way. If it is dismissed a second time, stop and
+  ask in plain text.
+- **Video asked for but `available.video` isn't `true`:** stop, and show the operator the reason it gives.
+  Video the operator chose and didn't get is a broken promise, not a fallback.
+- **Jev picked but `available.jev` isn't `true`:** run on Claude, and add the reason to Phase 3's **For next
+  time** list. Don't ask again.
+- **A focus checked that runs in the focus pass** (its frontmatter has no `pass:`, such as accessibility): force
+  the Claude runner for the whole run, whatever was picked, and say so in one line if Jev was. Those checks drive
+  Playwright MCP tools that only the Claude runner has, and a flake comparison between two different runners
+  would compare the runners, not the app. Keep those foci's `name`s: Phase 2d uses them.
+- **Responsive design checked:** its frontmatter says `pass: responsive`. It doesn't go in the focus pass and
+  doesn't force the Claude runner: Phase 2f plays every scenario again at 320, 375 and 768px, Jev first when it
+  can run. The functional run is the desktop width, 1280px: with responsive on, it measures its own states there
+  (`--measure` on both runners, below) instead of a fourth replay repeating it.
+- "Nothing extra", nothing checked, or an "Other" answer that names no focus all mean no foci. If "Nothing extra"
+  is checked along with a focus, run the focus and say so in one line: checking a focus is the deliberate act.
+- From here on, `runner` and `reports` mean these answers, not the config's.
 
-### 0c. Choose foci
-
-A focus is a discipline the run checks on top of the specs, such as accessibility or responsive design. It
-leans on what Chromium and mature tools already do (axe-core, device emulation), driven through Playwright
-MCP. Each one is a file in `foci/` in this skill's directory. Adding a focus means adding a file.
-
-Ask on **every** run, Create or Run mode, before any test runs. Never carry an answer over from an earlier run
-or infer one from `.browser-tests.json`.
-
-1. List `{absolute path to this skill}/foci/*.md`. The `vendor/` directory under it holds no foci. Read each
-   file's frontmatter: `name`, `label`, `description`.
-2. Ask with one `AskUserQuestion` call, `multiSelect: true`:
-   - question: "Run any focus checks too? They replay every scenario after the functional run, so the run takes longer."
-   - header: "Foci"
-   - first option: label "Nothing extra", description "Functional run only. No replay, no focus checks."
-     The UI warns when a multiSelect is submitted with nothing checked, so the operator needs an explicit way
-     to say no.
-   - then one option per focus: its `label`, with its `description`
-   - Nothing starts checked; that is how multiSelect works, and it is the point. A focus runs only when the
-     operator checks it.
-   - An `AskUserQuestion` question holds at most 4 options, and "Nothing extra" takes one. With more than 3
-     foci, put "Nothing extra" and the first 3 in the first question, and the rest in further questions of up
-     to 4 in the same call, each with question "More focus checks?" and header "Foci (cont.)".
-3. A dismissed question is not an answer. Ask again, once, with the same `AskUserQuestion`. If it is dismissed
-   a second time, stop and ask in plain text which foci to run.
-   "Nothing extra", nothing checked, or an "Other" answer that names no focus all mean no foci this run. If
-   "Nothing extra" is checked along with a focus, run the checked focus and say so in one line: checking a
-   focus is the deliberate act.
-4. When **any** focus is checked:
-   - **Force the Claude runner for the whole run**, whatever `runner` says. Say so in one line if the config
-     says `jev`. Focus checks drive Playwright MCP tools that only the Claude runner has, and a flake
-     comparison between two different runners would compare the runners, not the app.
-   - Keep the chosen files' `name`s. Phase 2d uses them.
+Whatever they pick, **steps are always recorded.** Recording is what makes the pass/fail counts deterministic
+rather than something you tally by hand, and `report summary` is the source for every report format.
 
 ### 1. What to test
 
@@ -380,7 +385,7 @@ A file with no `actors:` line behaves exactly as it always has: one instance, an
 
 ### Jev pass (when `runner` is `jev`)
 
-Skip this section when `runner` is `claude` or unset, or when the operator chose any focus in Setup step 0c.
+Skip this section when `runner` is `claude` or unset, or when the operator chose any focus in Setup step 0b.
 
 Skip it as well for any **individual feature file carrying an `actors:` directive**, whatever `runner` says, and say so in one line. `jev-run.js` drives one browser and has no notion of a second actor, so those files go straight to the Claude runner below. The rest of the run still goes through Jev.
 
@@ -398,6 +403,10 @@ Skip it as well for any **individual feature file carrying an `actors:` directiv
    - When `{directory}/playwright-helpers.js` does not exist, drop `--helpers`. The generic helpers still apply; only the project's own are missing.
    - Add `--report-shots` when `reports` includes `"visual"`. Jev screenshots straight to memory, so
      this costs it a few milliseconds per step and no tokens.
+   - Add `--video` when `reports` includes `"video"`. The recordings go into `{run dir}/video/`, where Phase 3
+     cuts them.
+   - Add `--measure` when the operator checked Responsive design. Jev then measures each new state at 1280px as
+     the replays do at theirs, and its JSON gains `transitions`: keep them for Phase 2f's 1280 review.
    - If the runner exits without printing its JSON (`TYPESAFE_API_KEY is not set.`, a browser that won't launch),
      don't stop: every scenario in that file is a leftover for the Claude runner. Add a line saying why to the
      **For next time** list in Phase 3, with the runner's message. Prerequisites step 4 should have caught it,
@@ -427,7 +436,10 @@ There are 3 Playwright MCP server instances available, whose tool prefixes you r
    bun {absolute path to this skill}/scripts/report.js runner --run {run dir} --pass functional --config .browser-tests.json --shots
    ```
 
-   Pass `--shots` only when `reports` includes `"visual"`. It writes `{run dir}/runner-functional.md`, used here
+   Pass `--shots` only when `reports` includes `"visual"`, `--video` only when it includes `"video"`, and
+   `--measure` only when the operator checked Responsive design (the runners then measure each state at 1280px
+   and need a `{finding command}`, below). With
+   `--video` the runner records each scenario through the helper bridge, into `{run dir}/video/`. It writes `{run dir}/runner-functional.md`, used here
    and by the Phase 2b re-runs and Phase 4, and prints its absolute path as `file`. Phase 2d writes
    `runner-focus.md` the same way. The command fills in everything every runner in the pass shares: the base
    URL, `directory`, the `furtherSetup` file, `verificationTools`, the screenshot instructions
@@ -454,7 +466,7 @@ There are 3 Playwright MCP server instances available, whose tool prefixes you r
    - {helper context}: <see below>
    - {scenarios}: <see below, or "(empty: run every scenario)">
    - {testdata context}: <see below, or "(none)">
-   - {finding command}: <focus pass only, see Phase 2d>
+   - {finding command}: <see below, or "(none)">
    ```
 
    The per-runner values:
@@ -471,6 +483,12 @@ There are 3 Playwright MCP server instances available, whose tool prefixes you r
 
      The runner appends `--scenario`, `--step`, `--status`, `--lane` and (on failure) `--reason`. Keeping the
      paths out of the runner's hands is what stops it from inventing them.
+   - `{finding command}` — the focus pass's is in Phase 2d. In the functional pass, only when the runner file was
+     written with `--measure`; otherwise `(none)`:
+
+     ```
+     bun {absolute path to this skill}/scripts/report.js finding --run {run dir} --run-id {run-id} --focus responsive --width 1280 --feature {file path}
+     ```
 
    Spawn the batch's subagents in one message, so they run concurrently.
 6. Wait for all subagents in the batch to complete before starting the next batch
@@ -534,6 +552,12 @@ For each failed scenario:
      for every failed scenario whether or not reports include `"visual"`.
    - Claude failures: `{run dir}/shots/<slug>-<n>.png`, the file the runner passed to
      `--screenshot`. Present whenever reports include `"visual"`, which is the default.
+   - Video runs without screenshots: the last frame of the scenario's recording is the failure. Pull it out
+     with one Bash call and read the PNG:
+     `ffmpeg -loglevel error -y -sseof -0.2 -i {run dir}/video/<name>.webm -frames:v 1 {run dir}/video/<name>-last.png`.
+     `<name>` is the feature file's name without `.feature`, then `--`, then the scenario name, each lowercased
+     with every run of non-alphanumerics replaced by a hyphen (`signin--wrong-password-shows-an-error`). A
+     two-actor scenario has one recording per actor, with `--<actor>` on the end.
 
    What it tells you, from real runs: a page that is an unbuilt placeholder, an error page, or a
    sign-in form you did not expect means the step never reached the page the spec is about, and the
@@ -732,8 +756,9 @@ a model request in either. It grows from what the run actually spent requests on
 
 ## Phase 2d — Focus pass
 
-Only when the operator chose at least one focus in Setup step 0c. It runs after Phase 2b and 2c, so it
-replays the specs as they ended up after repair.
+Only when the operator chose at least one focus that runs in the focus pass (no `pass:` in its frontmatter;
+responsive has its own, Phase 2f). It runs after Phase 2b and 2c, so it replays the specs as they ended up
+after repair.
 
 Mark the phase: `report.js phase --run {run dir} --name focus`.
 
@@ -827,13 +852,84 @@ app on its own. Say what you saw, not more.
 
 ---
 
+## Phase 2f — Responsive replay
+
+Only when the operator checked Responsive design in Setup step 0b. It runs after Phase 2b and 2c, so it plays the
+specs as they ended up after repair.
+
+Mark the phase: `report.js phase --run {run dir} --name responsive`.
+
+Every scenario is played again, start to finish, once at each width: **320, 375 and 768px** (`WIDTHS` in
+`scripts/responsive.js`), each at 800px tall. There is no 1280 replay: the functional run is that width, and with
+`--measure` it already measured its states there. The report shows it as the card's Functional view. With video, each width is recorded, so the report can show the app
+actually working (or not) at that size. At each new state the replay measures overflow, clipped text, small tap
+targets and a missing viewport meta, and records them as `responsive` findings. A step that can't be done at a
+width is recorded as failed at that width.
+
+None of it touches a verdict or the flaky check: `report summary` keeps responsive records apart, under
+`responsive`, one attempt per scenario and width.
+
+Do the widths one after another, narrowest first. Within a width, features run in parallel as in Phase 2.
+
+**First, 1280:** when the Phase 2 Jev pass ran with `--measure` and settled scenarios, run step 4 below once for
+them with `{W}` set to `1280` and the `transitions` from that pass's JSON. Claude runners looked at their own
+states already.
+
+**For each width `{W}`:**
+
+1. **Run the testdata again**, every feature, fresh, exactly as in Phase 2. The last replay changed the data its
+   scenarios touched.
+2. **Jev first** (when `runner` is `jev`), for every feature file without an `actors:` directive, one Bash call
+   per feature, up to 4 in parallel per message. The same command as the Phase 2 Jev pass, with
+   `--report-id w{W}-jev --width {W}` added, and `--video` and `--report-shots` as reports ask:
+
+   ```bash
+   bun --env-file={jev.envFile} {absolute path to this skill}/scripts/jev-run.js {file path} --base-url {base URL} --values @{values file} --routes @{routes file} --helpers {directory}/playwright-helpers.js --artifacts {directory}/tmp/jev --report-run {run dir} --report-id w{W}-jev --width {W}
+   ```
+
+   Sort its scenarios as in Phase 2: a pass with `escalate: false` is final; everything else is a leftover for
+   Claude at this width. Keep each feature's `transitions` from its JSON: the states Jev measured, with a
+   screenshot of each, for step 4.
+3. **Claude for the rest**: Jev's leftovers, every feature with an `actors:` directive, and every scenario when
+   `runner` is `claude`. Write this width's runner file once:
+
+   ```bash
+   bun {absolute path to this skill}/scripts/report.js runner --run {run dir} --pass responsive --width {W} --config .browser-tests.json
+   ```
+
+   with `--shots` and `--video` as reports ask. It writes `runner-responsive-{W}.md`. Dispatch exactly as in
+   "Concurrent execution via subagents", with `{scenarios}` set to the leftovers (empty for a whole feature), and:
+   - `{report command}`:
+     `bun {absolute path to this skill}/scripts/report.js record --run {run dir} --run-id w{W}-claude --pass responsive --width {W} --feature {file path}`
+   - `{finding command}`:
+     `bun {absolute path to this skill}/scripts/report.js finding --run {run dir} --run-id w{W}-claude --focus responsive --width {W} --feature {file path}`
+4. **Look at what Jev measured.** Jev measures each state but can't judge overlap or a layout that doesn't work.
+   For the scenarios Jev settled at this width (not its leftovers: Claude looked at those itself), dispatch **one**
+   review subagent for the width, with `references/responsive-review.md` as its prompt and these filled in:
+   - `{width}`: `{W}`
+   - `{finding command}`:
+     `bun {absolute path to this skill}/scripts/report.js finding --run {run dir} --run-id w{W}-review --focus responsive --width {W}`
+   - `{transitions}`: one line per transition, `<screenshot> · <feature file> · <scenario> · <step> · measured:
+     <rules, or none>`
+
+   Skip it when Jev settled nothing at this width.
+
+Collect the subagents' `difficulties`, labeled as responsive. The report's Responsive section and
+`report summary`'s `responsive` are where the results show up; Phase 3 needs nothing else from here.
+
+---
+
 ## Phase 3 — Reporting
 
 Mark the phase: `report.js phase --run {run dir} --name report`.
 
-After the reports, run `doctor.js` again with the same arguments as in Prerequisites step 4, and end your
-message to the operator with its `hints`, word for word, under **For next time**. Leave the section out when
-there are none. Running it again is cheaper than carrying the first answer through a long run.
+After the reports, run `doctor.js` again with `--runner` set to the runner picked in Setup step 0b, and
+`--video` when reports include `"video"`. End your message to the operator with its `hints`, word for word, plus
+any lines this run added, under **For next time**. Leave the section out when there is nothing to say. Running it
+again is cheaper than carrying the first answer through a long run.
+
+When the runner or reports picked in Setup step 0b differ from the config's, offer in one line to save them as
+the new defaults in `.browser-tests.json`. Never save foci: they are chosen fresh every run.
 
 Produce whichever reports the operator chose in Setup step 0b. Run `report summary` first and take
 every count from it — the totals in both formats must come from the same reconciled source.
@@ -849,18 +945,26 @@ Read `references/report-template.md` and create (or update) the test report foll
 - Flaky scenarios and focus findings get their own sections. Take the findings from `report summary --steps`:
   the default summary trims each finding to its first three occurrences
 
-### Visual (when `reports` includes `"visual"`)
+### HTML (when `reports` includes `"visual"` or `"video"`)
 
 ```bash
-bun {absolute path to this skill}/scripts/report.js build --run {run dir} --out {directory}/results/{YYYY-MM-DD}-run-{N}.html
+bun {absolute path to this skill}/scripts/report.js build --run {run dir}
 ```
 
-One self-contained HTML file with every screenshot embedded — nothing beside it to copy around, and
-clicking a frame opens it at full resolution. Re-run this after any Phase 2b re-run or Phase 4 gap
-cycle; it rebuilds from the database, so it always reflects the whole run.
+It writes `{run dir}/report.html` and prints its absolute path as `out`. Each scenario's clip or screenshots sit
+beside its steps, and a screenshot opens at full resolution on click. Nothing is embedded: the report links the
+clips in `{run dir}/video/` and the screenshots it writes to `{run dir}/frames/`, by relative path, so it loads
+over `file://` with no server. The HTML goes nowhere else, never into `{directory}/results/` or anywhere git
+tracks: reports with media outgrow what a repository should hold. `{run dir}` is gitignored with the rest of
+`{directory}/tmp/`, and to share a report, copy or zip the whole run folder.
 
-The command prints the byte size. Mention it to the operator if it is over ~20MB, and offer to gzip
-it — `gzip -9` recovers essentially all of the base64 overhead.
+Re-run this after any Phase 2b re-run or Phase 4 gap cycle; it rebuilds from the database, so it always reflects
+the whole run.
+
+With video, the same command cuts every recording in `{run dir}/video/` that has no up-to-date clip first, so a
+re-run scenario shows its latest attempt. Its output adds `clips` and `clip_bytes`. A `video_problems` list
+names recordings it couldn't cut and why; tell the operator, since those scenarios show their steps without a
+clip.
 
 ---
 
@@ -916,6 +1020,8 @@ After all phases complete, present the final summary to the operator:
 - **Did not finish**: {incomplete + not_run} ⚠️  {omit this line when both are 0}
 - **Pass Rate**: {pass_rate}%
 - **Flaky**: {flaky} — omit when 0. Name them, with each reason
+{When the responsive replay ran, from `totals.responsive`, naming each scenario and width that broke:}
+- **Responsive**: {replays} replays across 4 widths, {broke} couldn't be finished
 {When a focus ran, one line per focus, from `findings.by_focus`:}
 - **{Focus}**: {critical} critical · {serious} serious · {moderate} moderate · {minor} minor
 {In a Jev run, add:}
@@ -926,8 +1032,8 @@ After all phases complete, present the final summary to the operator:
 ### Files
 - Specs: `{directory}/specs/` ({N} feature files across {M} categories)
 - Report: `{directory}/results/{report filename}`
-{When a visual report was built:}
-- Visual report: `{directory}/results/{YYYY-MM-DD}-run-{N}.html` ({size}, {n} screenshots)
+{When an HTML report was built:}
+- HTML report: `{run dir}/report.html` ({n} clips and/or {n} screenshots)
 
 ### Gap Analysis
 {Summary of gaps identified and new specs created}
@@ -976,6 +1082,16 @@ After Final Validation, verify no temporary files from this run leaked into the 
 4. Tell the operator what was removed, if anything.
 5. Mark the run finished: `report.js phase --run {run dir} --name done`. Without it, a finished run and an
    abandoned one look the same to anything reading `run.db`.
+
+---
+
+## Open the report
+
+Last, when an HTML report was built, ask with `AskUserQuestion`: header "Report", question "Open the HTML report
+in your browser?", options "Open it" (description: the report's path) and "Not now". On "Open it", open
+`{run dir}/report.html` with its absolute path in one Bash call: `open <path>` on macOS, `xdg-open <path>` on
+Linux, `start "" <path>` on Windows. Say nothing more after it opens. On "Not now", or a dismissed question, end
+the run: the path is already in the summary's **Files** list.
 
 ---
 
