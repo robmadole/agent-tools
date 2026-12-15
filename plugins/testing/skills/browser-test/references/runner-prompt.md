@@ -109,7 +109,7 @@ Read the .feature file, then execute each scenario (only the ones listed above, 
    and say in the reason that it was there earlier and when. That makes it a timing problem someone can see,
    not a pass that hides one.
 4. Record the result: pass, fail (with reason), or skip (if a prior step failed)
-5. If a step fails, mark remaining steps in that scenario as "skipped" and move to the next scenario
+5. If a step fails, mark the remaining steps "skipped" in the JSON you return (not in the run record: see "Recording steps") and move to the next scenario
 6. **Record every step you run** with the command in "Recording steps" below, immediately after
    you run it — not batched up at the end of the scenario
 

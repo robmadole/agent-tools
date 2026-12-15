@@ -20,9 +20,11 @@ import path from "path";
 import { parseArgs } from "util";
 import { AstBuilder, GherkinClassicTokenMatcher, Parser, compile } from "@cucumber/gherkin";
 import { chromium } from "playwright-core";
-import { openRun, pickleName, recordStep } from "./report.js";
+import { openRun, pickleName, recordFindings, recordStep } from "./report.js";
+import { HEIGHT, measurePage, measurementFindings } from "./responsive.js";
 import { CODE_STEPS, LITERAL_CHECKS, matchFirst } from "./checks.js";
 import { runStep, loadHelpers } from "./helpers.js";
+import { installHuman, installRipple, playwrightFfmpeg, playwrightFfmpegPath, smoothIntoView, videoName, SHOW_ACTIONS, VIDEO_SIZE } from "./human.js";
 
 // ponytail: placeholder thresholds; decisions.jsonl keeps every probability so they can be re-tuned offline.
 const MAX_ACTIONS = 10;
@@ -144,16 +146,45 @@ const { values: opts, positionals: files } = parseArgs({
     "report-run": { type: "string" },
     "report-id": { type: "string", default: "1" },
     "report-shots": { type: "boolean" },
+    // record each scenario and write a step timeline next to it (see video-cut.js)
+    video: { type: "boolean" },
+    // fill text in one go instead of typing it (typing is the default: it's what a person does)
+    "video-no-typing": { type: "boolean" },
+    // The responsive replay: play every scenario at this width, record it as --pass responsive, and measure each
+    // new state the scenario reaches (see responsive.js). Needs --report-run.
+    width: { type: "string" },
+    // Responsive design is on, and this is the functional run: it is the desktop width, so measure each new state
+    // here as the replays do at theirs, instead of replaying at 1280. Needs --report-run.
+    measure: { type: "boolean" },
   },
 });
 if (!files.length || !opts["base-url"]) {
   console.error("Usage: bun jev-run.js <a.feature ...> --base-url <url> [--values <json|@file>] [--routes <json|@file>] " +
     "[--helpers <playwright-helpers.js>] [--artifacts <dir>] [--jobs 4] [--headed] " +
-    "[--report-run <dir> [--report-id <id>] [--report-shots]]");
+    "[--report-run <dir> [--report-id <id>] [--report-shots]] [--video] [--width <px> | --measure]");
   process.exit(2);
 }
+const WIDTH = opts.width ? Number(opts.width) : null;
+if (opts.width && (!WIDTH || !opts["report-run"])) {
+  console.error("--width takes a number of pixels, and needs --report-run: the replay's findings go into the run.");
+  process.exit(2);
+}
+if (opts.measure && (WIDTH || !opts["report-run"])) {
+  console.error("--measure is for the functional run, so not with --width, and needs --report-run.");
+  process.exit(2);
+}
+// Every width is played at the same height; the desktop run keeps the recording's 16:9.
+const SIZE = WIDTH ? { width: WIDTH, height: HEIGHT } : VIDEO_SIZE;
+// The width each new state is measured at: the replay's, or the functional run's own with --measure.
+const MEASURE_AT = WIDTH ?? (opts.measure ? SIZE.width : null);
 if (!process.env.TYPESAFE_API_KEY) {
   console.error("TYPESAFE_API_KEY is not set.");
+  process.exit(2);
+}
+// Recording needs Playwright's own ffmpeg build. Without it every scenario dies at newPage and the run prints no
+// results at all, so refuse up front with the fix instead. doctor.js stops the skill before this in practice.
+if (opts.video && !playwrightFfmpeg()) {
+  console.error(`--video needs Playwright's ffmpeg, which is not at ${playwrightFfmpegPath()}. Run \`npx playwright install ffmpeg\`.`);
   process.exit(2);
 }
 
@@ -457,6 +488,10 @@ async function execute(page, op, t) {
   await page.waitForLoadState("networkidle", { timeout: 1500 }).catch(() => {});
 }
 
+// ---- video mode ----
+// The person-like actions (smooth scroll, click into a field and type, hover a select) live in human.js, shared
+// with the Claude runner's bridge. They act only on pages with page.__human set, which runScenario does in video mode.
+
 // Scroll what a step is about into the viewport before its screenshot. Playwright scrolls an action's target
 // into view by itself, but an assertion reads the whole page and never scrolls, so a "should see" whose text sits
 // below the fold passed with a screenshot that doesn't show it. An assertion brings its first quoted text that is
@@ -467,7 +502,8 @@ async function inView(page, raw, assertion) {
   const subjects = quoted.map((v) => page.getByText(v).filter({ visible: true }).first());
   if (!assertion && lastTarget.has(page)) subjects.push(lastTarget.get(page));
   for (const loc of subjects) {
-    if (await loc.scrollIntoViewIfNeeded({ timeout: 1000 }).then(() => true, () => false)) return;
+    const shown = opts.video ? smoothIntoView(loc) : loc.scrollIntoViewIfNeeded({ timeout: 1000 });
+    if (await shown.then(() => true, () => false)) return;
   }
 }
 
@@ -579,10 +615,11 @@ async function outcomeStep(page, run, i) {
   }
 }
 
-async function runScenario(browser, file, pickle, name, keywords, testValues, meter) {
+async function runScenario(browser, file, pickle, name, keywords, testValues, meter, seen = new Set()) {
   const run = {
     name,
     file,
+    seen,
     testValues,
     meter,
     generated: generatedValues(),
@@ -593,15 +630,43 @@ async function runScenario(browser, file, pickle, name, keywords, testValues, me
     },
   };
   const result = { name, status: "passed", escalate: false, steps: [] };
-  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  const context = await browser.newContext({
+    ignoreHTTPSErrors: true,
+    ...((opts.video || MEASURE_AT) && { viewport: SIZE }),
+    ...(opts.video && { recordVideo: { dir: path.join(OUT, "video"), size: SIZE } }),
+  });
   const page = await context.newPage();
+  // The recording starts with the page, so step times are taken against this instant.
+  const t0 = performance.now();
+  const at = () => Math.round(performance.now() - t0);
+  const timeline = [];
+  // The recording should look like a person did it: only the animated mouse pointer is added. No target
+  // highlight and no click marker (a working page shows its own focus and hover states), and no action callout
+  // (it prints raw locators and the filled value, passwords included).
+  if (opts.video) {
+    installHuman(page.locator("html"));
+    await installRipple(page);
+    page.__human = { typing: !opts["video-no-typing"] };
+    await page.screencast.showActions(SHOW_ACTIONS);
+  }
   page.on("dialog", (dialog) => dialog.accept());
   // Scenarios start on about:blank; the home page is a GOTO candidate like any other route, so a scenario that
   // deep-links doesn't pay for loading the base URL first.
   let failure = null;
   const deadline = Date.now() + SCENARIO_TIMEOUT_MS;
+  // The responsive replay (and the functional run with --measure) measures each new state after its transition and the checks that follow it, so a
+  // short-lived message isn't measured away before its Then step reads it.
+  let transition = null;
+  const isCheck = (k) => run.steps[k].type === "Outcome" || Boolean(matchFirst(LITERAL_CHECKS, run.steps[k].raw));
+  const settle = async () => {
+    if (!transition || !MEASURE_AT) return;
+    const t = transition;
+    transition = null;
+    await measureState(page, run, t);
+  };
   for (let i = 0; i < run.steps.length; i++) {
     const step = run.steps[i].text;
+    if (!failure && !isCheck(i)) await settle();
     if (failure) {
       result.steps.push({ step, status: "skipped" });
       continue;
@@ -610,6 +675,7 @@ async function runScenario(browser, file, pickle, name, keywords, testValues, me
     // which turns a throw into a failed step — runStep never throws, and anything it can't settle cleanly comes
     // back false so the step falls through to the lanes underneath. That's the whole bargain: a helper gone
     // stale costs one model request, never a failed test.
+    const stepStart = at();
     const helped = await within(HELPER_TIMEOUT_MS, runStep(page, run.steps[i].raw, CTX, HELPERS), "helper")
       .then((ok) => ok, () => false);
     const code = matchFirst(CODE_STEPS, run.steps[i].raw);
@@ -629,7 +695,7 @@ async function runScenario(browser, file, pickle, name, keywords, testValues, me
     } catch (e) {
       outcome = { fail: e.message.split("\n")[0] };
     }
-    if ((REPORT && opts["report-shots"]) || outcome.fail) {
+    if ((REPORT && opts["report-shots"]) || outcome.fail || opts.video) {
       await inView(page, run.steps[i].raw, Boolean(literal) || run.steps[i].type === "Outcome");
     }
     if (outcome.fail) {
@@ -641,6 +707,7 @@ async function runScenario(browser, file, pickle, name, keywords, testValues, me
     // the helper suggestions after a run — the phrasings showing up here most often are the ones worth a helper.
     const lane = helped ? "helper" : code ? "code" : literal ? "literal" : "model";
     result.steps.push({ step, status: outcome.fail ? "failed" : "passed", lane });
+    timeline.push({ step, status: outcome.fail ? "failed" : "passed", lane, start: stepStart, end: at() });
     if (REPORT) {
       const png = opts["report-shots"]
         ? await page.screenshot({ type: "png", timeout: 5000 }).catch(() => null)
@@ -648,16 +715,67 @@ async function runScenario(browser, file, pickle, name, keywords, testValues, me
       recordStep(REPORT, {
         runId: opts["report-id"], runner: "jev", feature: run.file, scenario: name, lane,
         step, status: outcome.fail ? "failed" : "passed", reason: outcome.fail ?? null, screenshot: png,
+        ...(WIDTH && { pass: "responsive", width: WIDTH }),
       });
     }
+    if (!outcome.fail && !isCheck(i)) transition = { i, step };
   }
+  if (!failure) await settle();
   if (failure) Object.assign(result, { status: "failed", failure_reason: failure.reason, failed_step: failure.step });
   result.escalate ||= Boolean(run.risky);
   // Escalation follows outcomes only (a failed action, an assertion between FAIL and PASS). Low confidence and
   // truncation stay in `difficulties` for tuning: they fired on harmless splits like GOTO vs CLICK "Sign In".
+  const video = opts.video ? page.video() : null;
   await within(10_000, context.close(), "closing the browser context").catch(() => {});
+  if (video) {
+    // the .webm is finished once the context closes
+    // Into the run's video directory when reporting, where report.js build cuts and embeds it, named the way the
+    // Claude runner names its recordings so a Claude re-run of this scenario replaces it.
+    const dir = REPORT ? path.join(opts["report-run"], "video") : path.join(OUT, "video");
+    fs.mkdirSync(dir, { recursive: true });
+    const base = path.join(dir, videoName(run.file, name, null, WIDTH));
+    await video.saveAs(base + ".webm").catch((e) => console.error(`video: ${e.message}`));
+    await video.delete().catch(() => {});
+    fs.writeFileSync(base + ".timeline.json", JSON.stringify({ feature: run.file, scenario: name,
+      ...(WIDTH && { width: WIDTH }), steps: timeline }, null, 2));
+    // A stale .video.json from a Claude attempt would otherwise be read instead of this timeline.
+    fs.rmSync(base + ".video.json", { force: true });
+  }
   console.error(`${result.status === "passed" ? "✓" : "✗"} ${name}${result.escalate ? " (escalate)" : ""}`);
-  return { result, difficulties: run.flags };
+  return { result, difficulties: run.flags, transitions: run.transitions ?? [] };
+}
+
+// One new state in the responsive replay: measure it, record what's wrong as findings, and keep its screenshot
+// for the judgment review (what only looking catches: overlap, a layout that doesn't work). A state already seen
+// in this feature at this width, same path and nothing new open, is skipped, as the Claude runner skips it.
+async function measureState(page, run, t) {
+  try {
+    const m = await page.evaluate(measurePage);
+    // What tells one state from another: the path, the title and visible headings (a single-page app changes them
+    // without changing the path), and anything open on top or announced.
+    const look = await page.evaluate(() => [document.title,
+      ...[...document.querySelectorAll("h1, h2, dialog[open], [role=dialog], [role=alertdialog], [role=alert]")]
+        .filter((e) => e.getClientRects().length).map((e) => (e.tagName + ":" + e.textContent.trim()).slice(0, 80))].join("|"));
+    const key = `${new URL(m.url).pathname}\u0000${look}`;
+    if (run.seen.has(key)) return;
+    run.seen.add(key);
+    const png = await page.screenshot({ type: "png", timeout: 5000 }).catch(() => null);
+    const findings = measurementFindings(m, MEASURE_AT);
+    if (findings.length) {
+      recordFindings(REPORT, { runId: opts["report-id"], focus: "responsive", feature: run.file, scenario: run.name,
+                               step: t.step, width: MEASURE_AT, screenshot: png }, findings);
+    }
+    if (png) {
+      const dir = path.join(opts["report-run"], "responsive");
+      fs.mkdirSync(dir, { recursive: true });
+      const file = path.join(dir, `${run.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-w${MEASURE_AT}-${t.i + 1}.png`);
+      fs.writeFileSync(file, png);
+      (run.transitions ??= []).push({ scenario: run.name, step: t.step, url: m.url, width: MEASURE_AT, screenshot: file,
+                                      measured: findings.map((f) => f.rule) });
+    }
+  } catch (e) {
+    run.flag(t.i, `responsive measurement failed: ${String(e.message).split("\n")[0]}`);
+  }
 }
 
 async function runFeature(browser, file) {
@@ -674,12 +792,14 @@ async function runFeature(browser, file) {
   };
   collect(doc.feature?.children);
   const rows = {};
+  const seen = new Set(); // responsive: the states already measured in this feature
   for (const pickle of compile(doc, file, newId)) {
     // Named through report.js so a Jev record lands on the manifest row `report init` wrote for it.
     const name = pickleName(pickle, rows);
-    const { result, difficulties } = await runScenario(browser, file, pickle, name, keywords, VALUES, meter);
+    const { result, difficulties, transitions } = await runScenario(browser, file, pickle, name, keywords, VALUES, meter, seen);
     out.scenarios.push(result);
     out.difficulties.push(...difficulties);
+    if (MEASURE_AT) (out.transitions ??= []).push(...transitions);
   }
   out.elapsed_ms = Math.round(performance.now() - started);
   out.jev = meter;

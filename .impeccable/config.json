@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "plugins/testing/skills/browser-test/assets/template.html"
+        ],
+        "createdAt": "2026-12-10T18:11:48.199Z",
+        "reason": "Claude: the lightbox <img> in the <dialog> gets its src from script when a frame is clicked; empty until then by design"
+      },
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-10T22:26:37.542Z",
+        "reason": "User: keep Inter in the browser-test report"
+      }
+    ]
+  }
+}

@@ -6,12 +6,22 @@
 <title>Browser Test Report</title>
 <style>
   :root {
-    --bg: #0D1117; --surface: #161B22; --surface2: #1B2231; --border: #2A3140;
-    --tp: #E6EDF3; --ts: #8B98A9; --tm: #5E6B7C;
-    --passed: #3FB950; --failed: #F85149; --incomplete: #D29922; --not_run: #5E6B7C;
-    --jev: #A371F7; --claude: #E08C4F; --flaky: #DB61A2;
-    /* axe-core's impact levels, used by every focus */
-    --critical: #F85149; --serious: #F0883E; --moderate: #D29922; --minor: #8B98A9;
+    /* Surfaces, darkest to lightest: the nav's well, the page, cards, controls, the selected thing. */
+    --well: #090C11; --bg: #131922; --surface: #1A212B; --surface2: #212938; --sel: #313B4E; --border: #2E3646;
+    /* Text: primary, secondary, muted. Muted still clears 4.5:1 on a card, since it carries file paths. */
+    --tp: #E6EDF3; --ts: #8B98A9; --tm: #7D8A9D;
+    /* Status. Each has an ink: the lighter tint for text that sits on that status's own tinted surface. */
+    --passed: #3FB950; --failed: #F85149; --incomplete: #D29922; --flaky: #DB61A2;
+    --not_run: var(--tm); --skipped: var(--tm);
+    --failed-ink: #F0A6A3; --incomplete-ink: #EFCE7B; --flaky-ink: #F2A7CF;
+    /* Runners: Jev's violet and Claude's clay. */
+    --jev: #A371F7; --claude: #D97757;
+    /* axe-core's impact levels, used by every focus. Three of them are the status colors they read as. */
+    --critical: var(--failed); --serious: #F0883E; --moderate: var(--incomplete); --minor: var(--ts);
+    /* Icon sizes, three only: beside small and mono text, beside body text and in controls, beside a heading. */
+    /* Feature and scenario headings, and the nav buttons that name them. */
+    --heading: 15px;
+    --i-sm: 12px; --i-md: 14px; --i-lg: 16px; --i-xl: 20px;
     --mono: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, monospace;
     --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   }
@@ -19,103 +29,228 @@
   /* An <svg hidden> is a foreign element and doesn't reliably pick up the UA [hidden] rule, so the
      icon sprite lays out as a 300x150 blank block above the header without this. */
   [hidden] { display: none !important; }
+  /* Every jump scrolls smoothly: nav buttons, Needs attention rows, finding links, Back to top. Instant with reduced
+     motion. */
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html, nav.fnav .list { scroll-behavior: auto; } }
   body { margin: 0; background: var(--bg); color: var(--tp); font: 14px/1.5 var(--sans); }
   .wrap { max-width: 1280px; margin: 0 auto; }
 
-  header { display: flex; justify-content: space-between; align-items: center; gap: 24px;
-           flex-wrap: wrap; padding: 30px 36px; border-bottom: 1px solid var(--border); }
-  h1 { margin: 0 0 7px; font-size: 26px; font-weight: 600; letter-spacing: -0.01em; }
-  .meta { font: 12px var(--mono); color: var(--tm); }
-  .rate { display: flex; align-items: center; gap: 16px; }
-  .donut { width: 72px; height: 72px; border-radius: 50%; flex: none;
-           background: conic-gradient(var(--dial) calc(var(--pct) * 1%), var(--border) 0);
-           mask: radial-gradient(circle, transparent 28px, #000 29px); }
-  .rate b { display: block; font-size: 30px; font-weight: 700; line-height: 1.1; }
-  .rate span { font-size: 12px; color: var(--ts); }
+  /* The whole header is one sticky bar: the feature nav, then the run's tally on its right. No top padding, so
+     once stuck the well and the tally sit flush against the top of the window. Its page-colored background hides
+     cards scrolling through the gap below them. */
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: stretch; gap: 10px;
+           margin-top: 22px; padding: 0 36px 8px; background: var(--bg); }
+  /* The run's tally as one joined group, failed first. A count of zero greys its icon out. */
+  .tally { flex: none; display: inline-flex; margin: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
+           background: var(--surface); transition: box-shadow 0.15s; }
+  .tally > span { display: inline-flex; align-items: center; gap: 9px; padding: 0 20px; font-size: 15px; font-weight: 600;
+                  font-variant-numeric: tabular-nums; }
+  .tally > span + span { border-left: 1px solid var(--border); }
+  .tally .i { width: var(--i-lg); height: var(--i-lg); color: var(--v); }
+  header.stuck .tally { border-radius: 0 0 12px 12px; box-shadow: 0 10px 22px rgba(0, 0, 0, 0.6); }
+  .tally .zero { color: var(--tm); }
+  .tally .zero .i { color: var(--tm); opacity: 0.55; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0 !important; border: 0 !important; }
 
-  .chips { display: flex; flex-wrap: wrap; gap: 10px; padding: 18px 36px;
-           border-bottom: 1px solid var(--border); }
-  .chip { display: inline-flex; align-items: center; gap: 8px; padding: 8px 15px; font-size: 12.5px;
-          background: var(--surface); border: 1px solid var(--border); border-radius: 40px; }
-  .chip i { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--tm)); }
-
-  .banner { margin: 22px 36px -4px; padding: 16px 18px; border-radius: 9px; font-size: 13px;
-            background: #2A1F0C; border: 1px solid #5C4410; color: #EFCE7B; }
-  .banner.cluster { background: #2B1517; border-color: #5C2327; color: #F0A6A3; }
-  .banner.flaky { background: #2C1524; border-color: #5C2348; color: #F2A7CF; }
-  .banner a, a.chip { color: inherit; }
-  a.chip { text-decoration: none; }
-  .banner b { color: inherit; }
-  .banner ul { margin: 9px 0 0; padding-left: 20px; line-height: 1.7; }
+  /* Where to look: one linked row per thing that needs a person, before any feature. */
+  section.attention { padding: 24px 36px 4px; }
+  /* One button per feature, sticky over the report, scrolling sideways when there are more than fit. */
+  /* Flat on the page at the top: nothing to separate it from yet. Once stuck it becomes an inset well, darker than
+     the page, that lifts off the content scrolling under it. The padding never changes, so nothing moves. */
+  /* The -10px pulls the nav out by its own padding, so the first button's edge lines up with the cards below. Once
+     stuck, the well overhangs the content column by those 10px instead. */
+  nav.fnav { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; margin-left: -10px;
+             padding: 10px; border-radius: 12px; background: transparent;
+             transition: background-color 0.15s, box-shadow 0.15s; }
+  nav.fnav .list { position: relative; flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none;
+                   scroll-behavior: smooth; }
+  nav.fnav .list::-webkit-scrollbar { display: none; }
+  /* Back to top: outside the scrolling list, so it is always on the right whatever the list's scroll. */
+  nav.fnav .top { all: unset; flex: none; cursor: pointer; display: grid; place-items: center; width: 34px; height: 34px;
+                  border-radius: 7px; color: var(--ts); }
+  /* Only once stuck: at the top of the page there is nowhere to go back to, and its appearing as you scroll is
+     what says what it does. */
+  header:not(.stuck) nav.fnav .top { display: none; }
+  header.stuck nav.fnav .top { animation: top-in 0.15s ease-out; }
+  @keyframes top-in { from { opacity: 0; transform: translateY(3px); } }
+  @media (prefers-reduced-motion: reduce) { header.stuck nav.fnav .top { animation: none; } }
+  nav.fnav .top:hover { color: var(--tp); background: var(--surface); }
+  nav.fnav .top:focus-visible { outline: 2px solid var(--ts); outline-offset: -2px; }
+  nav.fnav .top .i { width: var(--i-md); height: var(--i-md); color: currentColor; }
+  /* Square on top once stuck, flush with the top of the window. */
+  header.stuck nav.fnav { background: var(--well); border-radius: 0 0 12px 12px; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6), 0 10px 22px rgba(0, 0, 0, 0.6); }
+  nav.fnav a { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 8px 15px; border-radius: 8px;
+               font-size: var(--heading); color: var(--ts); text-decoration: none; white-space: nowrap; }
+  nav.fnav a:hover { color: var(--tp); background: var(--surface); }
+  nav.fnav a[aria-current="true"] { color: var(--tp); background: var(--sel); }
+  nav.fnav a:focus-visible { outline: 2px solid var(--ts); outline-offset: -2px; }
+  nav.fnav .i { width: var(--i-md); height: var(--i-md); color: var(--v); }
+  section.feature, .card, section.findings { scroll-margin-top: 80px; }
+  section.attention h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+  section.attention ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  section.attention li > a, section.attention li > div { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px;
+        padding: 11px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border);
+        color: var(--tp); text-decoration: none; font-size: 13.5px; }
+  section.attention li > a:hover { border-color: var(--ts); }
+  section.attention li > a:focus-visible { outline: 2px solid var(--ts); outline-offset: 2px; }
+  section.attention .i { width: var(--i-md); height: var(--i-md); color: var(--v); margin-top: 0.2em; }
+  section.attention .why { display: block; margin-top: 2px; font: 11.5px/1.6 var(--mono); color: var(--ts); }
+  section.attention ul ul { margin: 6px 0 0; gap: 2px; font: 11.5px/1.6 var(--mono); color: var(--ts); }
 
   section.feature { padding: 34px 36px 0; }
   .fhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px;
            margin-bottom: 14px; }
-  .fhead h2 { margin: 0 0 4px; font-size: 15.5px; font-weight: 600; color: var(--tp); }
+  .fhead h2 { margin: 0 0 4px; font-size: var(--heading); font-weight: 600; color: var(--tp); }
   .fhead .file { font: 11px var(--mono); color: var(--tm); word-break: break-all; }
   .fhead .count { flex: none; padding: 5px 12px; border-radius: 40px; font: 11.5px var(--mono);
                   background: var(--surface); border: 1px solid var(--border); }
-  /* The left rule ties the seeded data to the feature above it; without it these lines read as
-     loose grey text at the same weight as the file path. */
-  .testdata { margin: 0 0 18px; padding: 0 0 0 13px; border-left: 2px solid var(--border);
-              font: 11.5px/1.9 var(--mono); color: var(--tm); }
-  .testdata li { list-style: none; display: flex; align-items: center; gap: 8px; }
-  .testdata .k { color: var(--ts); opacity: 0.75; }
+  /* Setup a scenario ran against: reference, so it stays folded until someone wants it. */
+  details.testdata { margin: 0 0 16px; }
+  details.testdata > summary { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-size: 12px;
+        color: var(--ts); list-style: none; }
+  details.testdata > summary::-webkit-details-marker { display: none; }
+  details.testdata > summary .chev { width: var(--i-sm); height: var(--i-sm); color: var(--tm); transition: transform 0.12s; }
+  details.testdata[open] > summary .chev { transform: rotate(90deg); }
+  details.testdata ul { margin: 10px 0 0; padding: 0 0 0 calc(var(--i-sm) + 7px); font: 11.5px/1.9 var(--mono); color: var(--tm); }
+  details.testdata li { list-style: none; }
 
   .i { width: 1em; height: 1em; fill: currentColor; flex: none; }
 
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
           padding: 20px; margin-bottom: 16px; }
-  .card.failed { border-color: #5C2327; }
-  .card.incomplete { border-color: #5C4410; }
+  .card.failed { border-color: color-mix(in srgb, var(--failed) 32%, var(--border)); }
+  .card.incomplete { border-color: color-mix(in srgb, var(--incomplete) 32%, var(--border)); }
   .chead { display: flex; justify-content: space-between; align-items: center; gap: 16px;
            flex-wrap: wrap; margin-bottom: 17px; }
+  /* A scenario the runner never reached has nothing to show: one row says so, with no empty frames. */
+  .card.empty { padding: 14px 20px; }
+  .card.empty .chead { margin: 0; }
+  .card.empty .stopped { font: 11.5px var(--mono); color: var(--incomplete); }
   .chead .left { display: flex; align-items: center; gap: 9px; min-width: 0; }
-  .chead h3 { margin: 0; font-size: 15px; font-weight: 600; }
-  .chead .verdict-icon { width: 17px; height: 17px; color: var(--v); }
+  .chead h3 { margin: 0; font-size: var(--heading); font-weight: 600; }
+  .chead .verdict-icon { width: var(--i-lg); height: var(--i-lg); color: var(--v); }
   .badge { padding: 4px 9px; border-radius: 5px; font: 10.5px var(--mono); white-space: nowrap; }
-  .badge.jev { background: #291E44; color: var(--jev); }
-  .badge.claude { background: #3B2818; color: var(--claude); }
-  .badge.verdict { background: color-mix(in srgb, var(--v) 16%, transparent); color: var(--v); }
+  .badge.runner.jev { background: color-mix(in srgb, var(--jev) 16%, transparent); color: var(--jev); }
+  .badge.runner.claude { background: color-mix(in srgb, var(--claude) 16%, transparent); color: var(--claude); }
+  .badge.runner { background: var(--surface2); color: var(--ts); }
   .badge.flaky { background: color-mix(in srgb, var(--flaky) 16%, transparent); color: var(--flaky); }
-  .badge.impact { background: color-mix(in srgb, var(--imp) 16%, transparent); color: var(--imp); }
+  /* Impact reads like a priority: two chevrons up for critical, one for serious, level for moderate, down for minor.
+     The icon carries it as much as the color does. */
+  .badge.impact { display: inline-flex; align-items: center; gap: 5px;
+                  background: color-mix(in srgb, var(--imp) 16%, transparent); color: var(--imp); }
+  .badge.impact .i { width: var(--i-sm); height: var(--i-sm); }
   .badge.source { background: var(--surface2); color: var(--ts); }
   .dur { font: 11.5px var(--mono); color: var(--tm); }
 
-  .strip { display: flex; flex-wrap: wrap; gap: 14px; }
-  figure.step { margin: 0; width: 210px; }
-  figure.step img, figure.step .ghost { width: 100%; height: 132px; border-radius: 7px;
-        border: 1px solid var(--border); background: var(--surface2); object-fit: cover;
-        object-position: top center; display: block; }
-  figure.step img { cursor: zoom-in; }
-  figure.step.failed img, figure.step.failed .ghost { border: 2px solid var(--failed); }
-  figure.step .ghost { border-style: dashed; }
-  figure.step.not_recorded { opacity: 0.45; }
-  figcaption { display: flex; gap: 7px; margin-top: 11px; font: 10px/1.45 var(--mono); color: var(--ts); }
-  figcaption .i { color: var(--v); margin-top: 0.22em; font-size: 9px; }
-  figcaption .drift { display: block; color: var(--incomplete); }
 
-  details.bg { margin-bottom: 15px; }
-  details.bg > summary { display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
-        padding: 9px 14px; border-radius: 7px; font-size: 12px; color: var(--ts);
-        background: var(--surface2); border: 1px solid var(--border); list-style: none; }
-  details.bg > summary::-webkit-details-marker { display: none; }
-  details.bg > summary .chev { font-size: 9px; color: var(--tm); transition: transform 0.12s; }
-  details.bg[open] > summary .chev { transform: rotate(90deg); }
-  details.bg.failed > summary { background: #2B1517; border-color: #5C2327; color: #F0A6A3; }
-  details.bg.failed > summary .chev { color: inherit; }
-  details.bg > .strip { padding: 15px 0 3px; }
 
   .failure { display: flex; gap: 11px; margin-top: 17px; padding: 14px 15px; border-radius: 8px;
-             background: #2B1517; font: 11px/1.6 var(--mono); color: #F0A6A3; }
-  .failure.warn { background: #2A1F0C; color: #EFCE7B; }
-  .failure.flaky { background: #2C1524; color: #F2A7CF; }
+             background: color-mix(in srgb, var(--failed) 10%, var(--surface)); font: 11px/1.6 var(--mono); color: var(--failed-ink); }
+  .failure.warn { background: color-mix(in srgb, var(--incomplete) 10%, var(--surface)); color: var(--incomplete-ink); }
+  .failure.flaky { background: color-mix(in srgb, var(--flaky) 10%, var(--surface)); color: var(--flaky-ink); }
   .failure .attempts { margin-top: 6px; opacity: 0.82; }
   .failure b { display: block; font-weight: 600; }
   .failure div > span { display: block; opacity: 0.82; }
-  .failure > .i { width: 14px; height: 14px; margin-top: 0.2em; }
-  .banner > .i { width: 15px; height: 15px; margin-right: 7px; vertical-align: -2px; }
-  footer .i { width: 13px; height: 13px; vertical-align: -2px; margin-right: 5px; }
+  .failure > .i { width: var(--i-md); height: var(--i-md); margin-top: 0.2em; }
+  footer .i { width: var(--i-sm); height: var(--i-sm); vertical-align: -2px; margin-right: 5px; }
+
+  /* Video: the clip beside its steps, the step on screen highlighted. Two actors share one spot, one shown at a time. */
+  .watch { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 20px; align-items: start; }
+  .clips { display: flex; flex-direction: column; gap: 12px; }
+  figure.clip { margin: 0; }
+  figure.clip video { width: 100%; aspect-ratio: 16 / 9; display: block; background: #000; border-radius: 7px;
+                      border: 1px solid var(--border); }
+  figure.clip figcaption { display: block; margin-top: 7px; font: 11px var(--mono); color: var(--ts); }
+  figure.clip .cut { color: var(--incomplete); }
+  /* Without video, the step's screenshot takes the clip's place; the full-size one is a click away. */
+  figure.shot { margin: 0; }
+  figure.shot img { width: 100%; aspect-ratio: 16 / 9; display: block; object-fit: contain; object-position: top center;
+                    background: var(--surface2); border-radius: 7px; border: 1px solid var(--border); cursor: zoom-in; }
+  figure.shot .none { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; border-radius: 7px;
+                      border: 1px dashed var(--border); font: 11.5px var(--mono); color: var(--tm); }
+  .watch.bare { grid-template-columns: 1fr; }
+  .watch.bare > .bar { margin-bottom: 0; }
+  /* Video and screenshots of the same run sit behind tabs over one step list: a step picked under either tab is
+     the step the other one shows. */
+  /* One control per dimension, side by side over the media: the medium (Video | Screenshots), then whose view or
+     which width. Each only appears when there is more than one of it. */
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .tabs, .views { display: inline-flex; gap: 2px; padding: 3px; border-radius: 8px;
+                  background: var(--surface2); border: 1px solid var(--border); }
+  .tabs button, .views button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+                                padding: 5px 12px; border-radius: 6px; font-size: 12px; line-height: 18px; color: var(--ts); }
+  /* Same 18px line box as the tabs beside them, so the two groups come out the same height. */
+  .views button { font: 11.5px/18px var(--mono); padding: 5px 10px; }
+  .views button .i { width: var(--i-sm); height: var(--i-sm); color: var(--v); }
+  .tabs button:hover, .views button:hover { color: var(--tp); }
+  .tabs button[aria-selected="true"], .views button[aria-pressed="true"] { background: var(--sel); color: var(--tp); }
+  .tabs button:focus-visible, .views button:focus-visible { outline: 2px solid var(--ts); outline-offset: 1px; }
+  .views[hidden], figure.clip[hidden] { display: none; }
+  /* A narrow replay is shown at its real proportions, a tall phone-shaped frame, not stretched to fill. */
+  /* A fixed height, not a max: before its metadata loads a video's width is the browser default, and a max-height
+     box would grow when the clip arrives, moving everything below it. */
+  .watch.sized figure.clip video, .watch.sized figure.shot img { width: auto; max-width: 100%; height: 520px;
+        aspect-ratio: var(--ar); margin: 0 auto; object-fit: contain; }
+  .watch.sized .clips { align-items: center; }
+  /* No layout shift: the views of a card (functional, each width) and the panels of a watch (video, screenshots)
+     share one grid cell, so the card is as tall as its tallest view whichever one shows. The ones not showing
+     keep their space and are only invisible. */
+  .stack { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .stack > .view { grid-area: 1 / 1; }
+  .stack > .view[hidden] { display: block !important; visibility: hidden; }
+  .media { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .media > [data-panel] { grid-row: 2; grid-column: 1; }
+  .media > .clips[hidden] { display: flex !important; visibility: hidden; }
+  .media > figure.shot[hidden] { display: block !important; visibility: hidden; }
+  /* Each actor's clip sits in the same cell, so switching actor never changes the card's height, and a hidden
+     clip still scrolls into view and loads. */
+  .clips.by-actor { display: grid; }
+  .clips.by-actor > figure.clip { grid-area: 1 / 1; }
+  .clips.by-actor > figure.clip[hidden] { display: block !important; visibility: hidden; }
+  .view .why-width { margin: 14px 0 0; font: 11.5px/1.6 var(--mono); color: var(--failed-ink); }
+  .view .stopped-view { font: 11.5px var(--mono); color: var(--incomplete); }
+  .resp-why { margin: -8px 0 14px 26px; font: 11.5px/1.6 var(--mono); color: var(--failed-ink); }
+  [data-panel][hidden] { display: none; }
+  ol.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  ol.steps .group { margin: 10px 0 4px; font: 10.5px var(--mono); color: var(--tm); text-transform: uppercase;
+                    letter-spacing: 0.06em; }
+  ol.steps .group:first-child { margin-top: 0; }
+  /* A step is a row of two buttons: the status mark, which turns into a play button on hover, and the step
+     text. Hovering a row changes no background, so the only tint in the list is the step on screen. */
+  ol.steps li[data-i] { display: grid; grid-template-columns: 28px 1fr; align-items: stretch; border-radius: 6px;
+                        color: var(--ts); transition: background-color .15s, color .15s; }
+  ol.steps button { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 6px; }
+  ol.steps button:focus-visible { outline: 2px solid var(--ts); outline-offset: -2px; }
+  ol.steps button:disabled { cursor: default; }
+  ol.steps .go { display: grid; grid-template-columns: 3.4em 1fr; gap: 8px; align-items: baseline;
+                 padding: 6px 10px 6px 0; font-size: 13px; }
+  /* Level with the step's first line, so a step that wraps keeps its mark at the top. */
+  ol.steps .mark { display: grid; justify-items: center; align-content: start; padding-top: 9px; color: var(--v); font-size: var(--i-sm); }
+  ol.steps .mark .play { display: none; color: var(--ts); }
+  /* The play mark is its own target, so it answers the pointer on its own: a disc behind it and a brighter icon. */
+  ol.steps .mark:enabled:hover { background: radial-gradient(circle, color-mix(in srgb, var(--tp) 16%, transparent) 11px, transparent 11.5px); }
+  ol.steps .mark:enabled:hover .play { color: var(--tp); }
+  ol.steps li:hover .mark:enabled .tick, ol.steps .mark:focus-visible .tick { display: none; }
+  ol.steps li:hover .mark:enabled .play, ol.steps .mark:focus-visible .play { display: block; }
+  ol.steps li.not_recorded { opacity: 0.45; }
+  ol.steps .kw { font-weight: 600; text-align: right; }
+  ol.steps q { quotes: none; font-weight: 600; color: var(--tp); }
+  ol.steps .drift { display: block; font: 10.5px var(--mono); color: var(--incomplete); }
+  /* Why a step failed sits under the step itself, where the eye already is. */
+  ol.steps .why { grid-column: 2; margin: -2px 10px 8px calc(3.4em * 13 / 11.5 + 8px); font: 11.5px/1.6 var(--mono);
+                  color: var(--failed-ink); }
+  /* Well above the hover tint, so the step on screen reads at a glance. */
+  ol.steps li.now { background: var(--sel); color: var(--tp); }
+  ol.steps li.failed { color: var(--failed-ink); }
+  ol.steps li.failed.now { background: color-mix(in srgb, var(--failed) 22%, var(--surface)); }
+  /* How the scenario ran, in the header's quiet voice: runner, time, attempts. */
+  .chead .run { font: 11.5px var(--mono); color: var(--tm); white-space: nowrap; }
+  .chead .run abbr { text-decoration: underline dotted; cursor: help; }
+  .chead .run .time { display: inline-flex; align-items: center; gap: 5px; }
+  .chead .run .time .i { width: var(--i-sm); height: var(--i-sm); }
+  .flaky-why { margin: -8px 0 14px 26px; font: 11.5px/1.6 var(--mono); color: var(--flaky); }
+  @media (prefers-reduced-motion: reduce) { ol.steps li[data-i] { transition: none; } }
 
   /* A card, not a bare image: without a surface and padding the caption lands on the backdrop
      over the dimmed report behind it. Reserve room for it so it can never overflow the box. */
@@ -124,7 +259,8 @@
            max-width: min(94vw, 1500px); max-height: 92vh; }
   dialog:focus { outline: none; }
   dialog::backdrop { background: rgba(2, 5, 10, 0.88); }
-  dialog img { display: block; max-width: 100%; max-height: 74vh; border-radius: 8px;
+  /* Centered when narrower than the dialog (a 320px replay); a wider one at 1:1 starts at the left and scrolls. */
+  dialog img { display: block; margin: 0 auto; max-width: 100%; max-height: 74vh; border-radius: 8px;
                background: var(--surface2); cursor: zoom-in; }
   /* Fit-to-window would show a 1280px screenshot at ~87%, which is no use for checking pixels.
      Clicking swaps to 1:1 and the dialog scrolls. */
@@ -141,11 +277,13 @@
                       border: 1px solid var(--border); border-radius: 7px; background: var(--surface2);
                       color: var(--tp); cursor: pointer; }
   dialog nav button:disabled { opacity: 0.35; cursor: default; }
-  dialog nav button .i { width: 12px; height: 12px; }
+  dialog nav button .i { width: var(--i-sm); height: var(--i-sm); }
   dialog nav .prev .i { transform: scaleX(-1); }
   footer { padding: 34px 36px 48px; font: 11.5px var(--mono); color: var(--tm); }
+  footer a { color: var(--ts); text-underline-offset: 2px; }
+  footer a:hover { color: var(--tp); }
 
-  /* Focus findings sit after the filmstrips: the functional verdict is what the run is about, and these are
+  /* Focus findings sit after the scenarios: the functional verdict is what the run is about, and these are
      what it noticed along the way. */
   section.findings { padding: 40px 36px 0; }
   section.findings > h2 { margin: 0 0 6px; font-size: 19px; font-weight: 600; }
@@ -155,7 +293,7 @@
               font-size: 15px; font-weight: 600; text-transform: capitalize; }
   .focus h3 .counts { font: 11.5px var(--mono); color: var(--tm); text-transform: none; }
   .finding { display: flex; gap: 16px; background: var(--surface); border: 1px solid var(--border);
-             border-left: 3px solid var(--imp); border-radius: 9px; padding: 15px 17px; margin-bottom: 10px; }
+             border-radius: 9px; padding: 15px 17px; margin-bottom: 10px; }
   .finding .body { flex: 1; min-width: 0; }
   .finding .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
   .finding .top code { font: 11.5px var(--mono); color: var(--ts); }
@@ -169,11 +307,14 @@
   article.card:target { outline: 2px solid var(--ts); outline-offset: 3px; }
 
   @media (max-width: 720px) {
-    header, .chips, section.feature, section.findings { padding-left: 18px; padding-right: 18px; }
-    .banner { margin-left: 18px; margin-right: 18px; }
+    header, section.attention, section.feature, section.findings { padding-left: 18px; padding-right: 18px; }
+    /* Too narrow for both on one row: the tally sits above the nav, on the right. */
+    header { flex-wrap: wrap; }
+    header .tally { order: -1; margin-left: auto; height: 38px; }
+    header nav.fnav { flex-basis: 100%; }
     .finding { flex-direction: column; }
     .finding img { width: 100%; height: auto; aspect-ratio: 16 / 10; }
-    figure.step { width: calc(50% - 7px); }
+    .watch { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -190,21 +331,22 @@
   <symbol id="i-triangle-exclamation" viewBox="0 0 512 512"><path d="M256 0c14.7 0 28.2 8.1 35.2 21l216 400c6.7 12.4 6.4 27.4-.8 39.5S486.1 480 472 480L40 480c-14.1 0-27.2-7.4-34.4-19.5s-7.5-27.1-.8-39.5l216-400c7-12.9 20.5-21 35.2-21zm0 352a32 32 0 1 0 0 64 32 32 0 1 0 0-64zm0-192c-18.2 0-32.7 15.5-31.4 33.7l7.4 104c.9 12.5 11.4 22.3 23.9 22.3 12.6 0 23-9.7 23.9-22.3l7.4-104c1.3-18.2-13.1-33.7-31.4-33.7z"/></symbol>
   <symbol id="i-chevron-right" viewBox="0 0 320 512"><path d="M311.1 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L243.2 256 73.9 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z"/></symbol>
   <symbol id="i-camera" viewBox="0 0 512 512"><path d="M149.1 64.8L138.7 96 64 96C28.7 96 0 124.7 0 160L0 416c0 35.3 28.7 64 64 64l384 0c35.3 0 64-28.7 64-64l0-256c0-35.3-28.7-64-64-64l-74.7 0-10.4-31.2C356.4 45.2 338.1 32 317.4 32L194.6 32c-20.7 0-39 13.2-45.5 32.8zM256 192a96 96 0 1 1 0 192 96 96 0 1 1 0-192z"/></symbol>
-  <symbol id="i-flask" viewBox="0 0 448 512"><path d="M288 0L128 0C110.3 0 96 14.3 96 32s14.3 32 32 32L128 215.5 7.5 426.3C2.6 435 0 444.7 0 454.7 0 486.4 25.6 512 57.3 512l333.4 0c31.6 0 57.3-25.6 57.3-57.3 0-10-2.6-19.8-7.5-28.4L320 215.5 320 64c17.7 0 32-14.3 32-32S337.7 0 320 0L288 0zM192 215.5l0-151.5 64 0 0 151.5c0 11.1 2.9 22.1 8.4 31.8l41.6 72.7-164 0 41.6-72.7c5.5-9.7 8.4-20.6 8.4-31.8z"/></symbol>
+  <symbol id="i-mobile-screen" viewBox="0 0 384 512"><path d="M16 64C16 28.7 44.7 0 80 0L304 0c35.3 0 64 28.7 64 64l0 384c0 35.3-28.7 64-64 64L80 512c-35.3 0-64-28.7-64-64L16 64zM128 440c0 13.3 10.7 24 24 24l80 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-80 0c-13.3 0-24 10.7-24 24zM304 64l-224 0 0 304 224 0 0-304z"/></symbol>
+  <symbol id="i-to-top" viewBox="0 0 384 512"><path d="M214.6 9.4c-12.5-12.5-32.8-12.5-45.3 0l-128 128c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L160 109.3 160 352c0 17.7 14.3 32 32 32s32-14.3 32-32l0-242.7 73.4 73.4c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3l-128-128zM32 448c-17.7 0-32 14.3-32 32s14.3 32 32 32l320 0c17.7 0 32-14.3 32-32s-14.3-32-32-32L32 448z"/></symbol>
+  <symbol id="i-angles-up" viewBox="0 0 384 512"><path d="M214.6 41.4c-12.5-12.5-32.8-12.5-45.3 0l-160 160c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192 109.3 329.4 246.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3l-160-160zm160 352l-160-160c-12.5-12.5-32.8-12.5-45.3 0l-160 160c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192 301.3 329.4 438.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3z"/></symbol>
+  <symbol id="i-angle-up" viewBox="0 0 384 512"><path d="M169.4 137.4c12.5-12.5 32.8-12.5 45.3 0l160 160c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L192 205.3 54.6 342.6c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3l160-160z"/></symbol>
+  <symbol id="i-equals" viewBox="0 0 448 512"><path d="M32 128c-17.7 0-32 14.3-32 32s14.3 32 32 32l384 0c17.7 0 32-14.3 32-32s-14.3-32-32-32L32 128zm0 192c-17.7 0-32 14.3-32 32s14.3 32 32 32l384 0c17.7 0 32-14.3 32-32s-14.3-32-32-32L32 320z"/></symbol>
+  <symbol id="i-angle-down" viewBox="0 0 384 512"><path d="M169.4 374.6c12.5 12.5 32.8 12.5 45.3 0l160-160c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192 306.7 54.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l160 160z"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 512 512"><path d="M464 256a208 208 0 1 1 -416 0 208 208 0 1 1 416 0zM0 256a256 256 0 1 0 512 0 256 256 0 1 0 -512 0zM232 120l0 136c0 8 4 15.5 10.7 20l96 64c11 7.4 25.9 4.4 33.3-6.7s4.4-25.9-6.7-33.3L280 243.2 280 120c0-13.3-10.7-24-24-24s-24 10.7-24 24z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 448 512"><path d="M91.2 36.9c-12.4-6.8-27.4-6.5-39.6 .7S32 57.9 32 72l0 368c0 14.1 7.5 27.2 19.6 34.4s27.2 7.5 39.6 .7l336-184c12.8-7 20.8-20.5 20.8-35.1s-8-28.1-20.8-35.1l-336-184z"/></symbol>
 </svg>
 <div class="wrap">
   <header>
-    <div>
-      <h1 id="title">Browser Test Report</h1>
-      <div class="meta" id="meta"></div>
-    </div>
-    <div class="rate">
-      <div class="donut" id="donut"></div>
-      <div><b id="pct"></b><span>pass rate</span></div>
-    </div>
+    <h1 class="sr" id="title">Browser test</h1>
+    <nav class="fnav" id="fnav" aria-label="Features" hidden></nav>
+    <p class="tally" id="verdict"></p>
   </header>
-  <div class="chips" id="chips"></div>
-  <div id="banners"></div>
+  <section class="attention" id="attention" hidden></section>
   <main id="report"></main>
   <section class="findings" id="findings" hidden></section>
   <footer id="footer"></footer>
@@ -230,129 +372,221 @@ const VERDICT_ICON = { passed: "circle-check", failed: "circle-xmark",
                        incomplete: "circle-exclamation", not_run: "minus" };
 const LABEL = { passed: "passed", failed: "failed", incomplete: "incomplete", not_run: "not run" };
 const IMPACTS = ["critical", "serious", "moderate", "minor"];
-// Scenario cards get an anchor so a finding can point at the filmstrip it was seen in.
+const IMPACT_ICON = { critical: "angles-up", serious: "angle-up", moderate: "equals", minor: "angle-down" };
+// Scenario cards get an anchor so a finding can point at the scenario it was seen in.
 const cardIds = new Map();
 DATA.features.forEach((f, fi) => f.scenarios.forEach((s, si) => cardIds.set(`${f.file}\u0000${s.name}`, `sc-${fi}-${si}`)));
 const cardId = (feature, scenario) => cardIds.get(`${feature}\u0000${scenario}`);
+// The responsive replays of a scenario, at each width. They sit on the scenario's own card behind the width chips.
+const REPLAYS = new Map((DATA.responsive ?? []).map((r) => [`${r.feature}\u0000${r.name}`, r]));
+const replaysOf = (sc) => REPLAYS.get(`${sc.feature}\u0000${sc.name}`)?.widths ?? [];
+const brokeAt = (sc) => replaysOf(sc).filter((w) => w.verdict !== "passed");
+const px = (ws) => ws.map((w) => `${w.width}px`).join(", ");
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 const t = DATA.totals;
-document.getElementById("title").textContent =
-  `Browser test — ${t.passed}/${t.total} scenarios passed`;
-document.getElementById("meta").textContent = [
-  `${DATA.features.length} feature${DATA.features.length === 1 ? "" : "s"}`,
-  `${t.total} scenarios`,
-  new Date(DATA.generated_at).toLocaleString(),
-].join(" · ");
-document.title = `Browser Test — ${t.pass_rate}%`;
+const all = DATA.features.flatMap((f) => f.scenarios);
+const unfinished = all.filter((s) => s.verdict === "incomplete" || s.verdict === "not_run");
+// Why a scenario that didn't fail isn't a pass: the runner stopped partway, or it recorded every step but skipped
+// some, which means a step the spec requires never ran.
+const skippedOf = (sc) => (sc.steps ?? []).filter((x) => x.status === "skipped").length;
+const unfinishedWhy = (sc) => sc.recorded_steps >= sc.expected_steps && skippedOf(sc)
+  ? `The runner skipped ${plural(skippedOf(sc), "step")}.`
+  : `The runner stopped after ${sc.recorded_steps} of ${sc.expected_steps} steps.`;
+const failed = all.filter((s) => s.verdict === "failed");
+const flaky = all.filter((s) => s.flaky);
 
-// The arc is always green: it measures the pass rate, and a red arc at 50% reads as "50% failed".
-const donut = document.getElementById("donut");
-donut.style.setProperty("--pct", t.pass_rate);
-donut.style.setProperty("--dial", "var(--passed)");
-document.getElementById("pct").textContent = t.pass_rate + "%";
+// The verdict as one statement, worst first. "Didn't finish" is its own count: the runner stopped, the app
+// didn't fail, and folding it into a pass rate makes runner trouble read as app trouble.
+// Failed and passed, always both. Didn't finish gets its own segment only when there is some: the runner stopped,
+// the app didn't fail, so it is neither.
+const tally = [
+  ["failed", t.failed, "circle-xmark", "failed"],
+  ...(unfinished.length ? [["incomplete", unfinished.length, "circle-exclamation", "didn't finish"]] : []),
+  ["passed", t.passed, "circle-check", "passed"],
+];
+document.getElementById("verdict").innerHTML = tally.map(([v, n, icon, word]) =>
+  `<span class="${n ? "" : "zero"}" style="--v: var(--${v})" title="${n} ${word}">${ico(icon)}${n}<span class="sr">${word}</span></span>`).join("");
+document.title = `Browser test — ${t.failed ? `${t.failed} failed` : unfinished.length ? `${unfinished.length} didn't finish` : "all passed"}`;
 
-document.getElementById("chips").innerHTML = [
-  ["passed", t.passed], ["failed", t.failed], ["incomplete", t.incomplete], ["not run", t.not_run],
-].filter(([, n]) => n > 0)
- .map(([k, n]) => `<span class="chip"><i style="--c: var(--${k.replace(" ", "_")})"></i>${n} ${k}</span>`)
- .concat(Object.entries(t.settled_by).map(([r, n]) =>
-   `<span class="chip"><i style="--c: var(--${esc(r)})"></i>${n} settled by ${esc(r)}</span>`))
- .concat(t.flaky ? [`<span class="chip"><i style="--c: var(--flaky)"></i>${t.flaky} flaky</span>`] : [])
- .concat(t.findings ? [`<a class="chip" href="#findings"><i style="--c: var(--serious)"></i>${plural(t.findings, "focus finding")}</a>`] : [])
- .join("");
+// Where to look. Each row links to its scenario, and says enough to decide whether to click.
+const link = (sc, icon, v, why, width) => `<li><a href="#${cardId(sc.feature, sc.name)}"${width ? ` data-width="${width}"` : ""} style="--v: var(--${v})">${ico(icon)}
+  <span>${esc(sc.name)}${why ? `<span class="why">${why}</span>` : ""}</span></a></li>`;
+// A Background step that failed in several scenarios is one problem, so it gets one row, linking to the first of
+// them, and those scenarios don't get rows of their own.
+const inCluster = new Set(DATA.background_failures.flatMap((c) => c.scenarios.map((n) => `${c.feature}\u0000${n}`)));
+const rows = [
+  ...failed.filter((sc) => !inCluster.has(`${sc.feature}\u0000${sc.name}`)).map((sc) => link(sc, "circle-xmark", "failed",
+    `${esc(sc.failed_step ?? "")}${sc.failure_reason ? ` — ${esc(sc.failure_reason)}` : ""}`)),
+  ...DATA.background_failures.map((c) => `<li><a href="#${cardId(c.feature, c.scenarios[0])}" style="--v: var(--failed)">${ico("triangle-exclamation")}
+    <span>One Background step failed in ${c.scenarios.length} scenarios<span class="why">${esc(c.step)}${c.reason ? ` — ${esc(c.reason)}` : ""}</span>
+    <ul>${c.scenarios.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></span></a></li>`),
+  ...unfinished.map((sc) => link(sc, "circle-exclamation", "incomplete",
+    `${unfinishedWhy(sc)} No step failed, so this isn't a pass.`)),
+  ...all.filter((sc) => sc.verdict === "passed" && brokeAt(sc).length).map((sc) => link(sc, "mobile-screen", "failed",
+    `Passed, but couldn't be finished at ${px(brokeAt(sc))} in the responsive replay.`, brokeAt(sc)[0].width)),
+  ...flaky.map((sc) => link(sc, "triangle-exclamation", "flaky",
+    `Flaky${sc.flaky_reason ? `: ${esc(sc.flaky_reason)}` : ""}. Attempts disagreed; worth a look before trusting the verdict.`)),
+  ...(DATA.orphan_records.length ? [`<li><div style="--v: var(--incomplete)">${ico("triangle-exclamation")}
+    <span>${plural(DATA.orphan_records.length, "recorded step")} match no scenario in the specs<span class="why">The spec changed after the run started, or a runner recorded under a different scenario name.</span></span></div></li>`] : []),
+];
+if (rows.length) {
+  const box = document.getElementById("attention");
+  box.innerHTML = `<h2>Needs attention</h2><ul>${rows.join("")}</ul>`;
+  box.hidden = false;
+}
 
-// Two things that are invisible in a pass/fail table and shouldn't be: scenarios whose runner
-// stopped early, and one background step taking down several scenarios at once.
-const banners = [];
-if (t.incomplete || t.not_run) {
-  const stalled = DATA.features.flatMap((f) => f.scenarios)
-    .filter((s) => s.verdict === "incomplete" || s.verdict === "not_run");
-  banners.push(`<div class="banner">${ico("circle-exclamation")}<b>${stalled.length} scenario${stalled.length === 1 ? "" : "s"} did not finish.</b>
-    No step failed — the runner stopped before recording every step, so these are not passes.
-    <ul>${stalled.map((s) => `<li>${esc(s.name)} — ${s.recorded_steps} of ${s.expected_steps} steps recorded</li>`).join("")}</ul></div>`);
-}
-for (const c of DATA.background_failures) {
-  banners.push(`<div class="banner cluster">${ico("triangle-exclamation")}<b>One Background step failed in ${c.scenarios.length} scenarios.</b>
-    <code>${esc(c.step)}</code>${c.reason ? " — " + esc(c.reason) : ""}
-    <ul>${c.scenarios.map((n) => `<li>${esc(n)}</li>`).join("")}</ul></div>`);
-}
-// Flaky is a signal that a person should look, so it gets said up top with the reason, not left as a badge.
-const flaky = DATA.features.flatMap((f) => f.scenarios).filter((s) => s.flaky);
-if (flaky.length) {
-  banners.push(`<div class="banner flaky">${ico("triangle-exclamation")}<b>${plural(flaky.length, "flaky scenario")}.</b>
-    Attempts disagreed and the cause was not found or not fixed. Worth investigating before trusting these verdicts.
-    <ul>${flaky.map((s) => `<li><a href="#${cardId(s.feature, s.name)}">${esc(s.name)}</a>${s.flaky_reason ? " — " + esc(s.flaky_reason) : ""}</li>`).join("")}</ul></div>`);
-}
-if (DATA.orphan_records.length) {
-  banners.push(`<div class="banner">${ico("triangle-exclamation")}<b>${DATA.orphan_records.length} recorded steps match no scenario in the specs.</b>
-    The spec changed after the run started, or a runner recorded under a different scenario name.</div>`);
-}
-document.getElementById("banners").innerHTML = banners.join("");
+// Clips are keyed by the feature path the runner was given. A clip from an older recording has no feature,
+// so fall back to the scenario name, which is unique enough within one run.
+// A responsive replay's clips carry their width; the functional card takes only the clips without one.
+const clipsFor = (sc, width = null) => (DATA.videos?.[`${sc.feature}\u0000${sc.name}`]
+  ?? Object.entries(DATA.videos ?? {}).find(([k]) => k.endsWith(`\u0000${sc.name}`))?.[1] ?? [])
+  .filter((c) => (c.width ?? null) === width);
+const CLIPS = [];
+const SHOTS = []; // per card: the steps' screenshots, for the viewer and the lightbox
 
-function stepHTML(s) {
-  const src = DATA.images[s.img];
-  const shot = src
-    ? `<img loading="lazy" src="${src}" alt="${esc(s.text)}">`
-    : `<div class="ghost"></div>`;
-  const drift = s.drift ? `<span class="drift">runner recorded: ${esc(s.drift)}</span>` : "";
-  return `<figure class="step ${s.status}" style="--v: var(--${s.status === "not_recorded" ? "not_run" : s.status})">
-    ${shot}
-    <figcaption>${ico(TICK[s.status] ?? "minus")}<span>${esc(s.text)}${drift}</span></figcaption>
-  </figure>`;
+// The keyword in its own column, quoted values in bold, as the spec reads.
+function stepText(text) {
+  const [, kw, rest] = String(text).match(/^(Given|When|Then|And|But|\*)\s+(.*)$/) ?? [null, "", text];
+  return `<span class="kw">${esc(kw)}</span><span class="tx">${esc(rest).replace(/&quot;(.*?)&quot;/g, "<q>$1</q>")}`;
+}
+
+// Each clip's step times, matched to the report's steps. A clip holds the steps that were recorded, in order, so
+// walk them alongside the recorded ones; text that disagrees (a spec repaired between attempts) still pairs by
+// position.
+function clipTimes(clip, steps) {
+  const times = [];
+  let k = 0;
+  steps.forEach((st, i) => {
+    if (st.status === "not_recorded" || k >= clip.steps.length) return;
+    times[i] = [clip.steps[k].start, clip.steps[k].end];
+    k++;
+  });
+  return times;
+}
+
+// One card layout for every report: the evidence on the left (the clip, or the selected step's screenshot) and
+// the steps on the right. With video a step's mark plays from there and its text jumps there; with screenshots
+// the text shows that step's frame.
+// `views` is a second control for the bar, the width chips of a responsive card; `width` sizes the media to it.
+function watchHTML(sc, clips, { views = "", width = null } = {}) {
+  const steps = sc.steps;
+  const video = Boolean(clips?.length);
+  const at = CLIPS.length;
+  if (video) clips.forEach((c) => CLIPS.push({ ...c, times: clipTimes(c, steps) }));
+  const shots = steps.map((st, i) => st.img ? { i, src: DATA.images[st.img], alt: st.text } : null).filter(Boolean);
+  const card = SHOTS.push(shots) - 1;
+  // The screenshot opens on the failed step, else the last step that has a frame.
+  const first = shots.find((x) => steps[x.i].status === "failed") ?? shots.at(-1);
+  const both = video && shots.length;
+  const tabs = both ? `<div class="tabs" role="tablist" aria-label="Evidence">
+      <button type="button" role="tab" data-tab="video" aria-selected="true">Video</button>
+      <button type="button" role="tab" data-tab="shots" aria-selected="false" tabindex="-1">Screenshots</button>
+    </div>` : "";
+  // Two actors: one clip at a time, the first actor's to start. Switching keeps the moment, so flipping between
+  // them shows one person's change landing on the other's screen.
+  const byActor = video && clips.length > 1 && clips.every((c) => c.actor);
+  const actors = byActor ? `<div class="views actors" role="group" aria-label="Whose view">
+      ${clips.map((c, j) => `<button type="button" data-actor="${esc(c.actor)}" aria-pressed="${j === 0}">${esc(c.actor)}</button>`).join("")}
+    </div>` : "";
+  const bar = tabs || actors || views ? `<div class="bar">${tabs}${actors}${views}</div>` : "";
+  const clipsHTML = video ? `<div class="clips${byActor ? " by-actor" : ""}" data-panel="video"${both ? ` role="tabpanel"` : ""}>${clips.map((c, j) => `<figure class="clip" data-actor="${esc(c.actor ?? "")}"${byActor && j > 0 ? " hidden" : ""}>
+        <video data-clip="${at + j}" muted playsinline preload="auto" tabindex="0" aria-label="${esc(c.actor ? `${sc.name}, ${c.actor}` : sc.name)}"></video>
+        ${c.actor || c.ended ? `<figcaption>${c.actor ? esc(c.actor) : ""}${c.actor && c.ended ? " · " : ""}${c.ended
+          ? `<span class="cut">recording cut short: ${esc(c.ended)}</span>` : ""}</figcaption>` : ""}
+      </figure>`).join("")}</div>` : "";
+  const shotHTML = shots.length ? `<figure class="shot" data-panel="shots"${both ? ` role="tabpanel" hidden` : ""}>
+      <img src="${first.src}" alt="${esc(first.alt)}" data-card="${card}"></figure>` : "";
+  const media = clipsHTML || shotHTML ? `<div class="media">${bar}${clipsHTML}${shotHTML}</div>` : "";
+  let group = null;
+  const bg = steps.some((x) => x.origin === "background");
+  const items = steps.map((st, i) => {
+    const g = st.origin === "background" ? "Background" : "Scenario";
+    const head = bg && g !== group ? `<li class="group">${(group = g)}</li>` : "";
+    const status = st.status === "not_recorded" ? "not_run" : st.status;
+    const timed = video && clips.some((c, j) => CLIPS[at + j].times[i]);
+    const off = timed || st.img ? "" : " disabled";
+    const mark = video
+      ? `<button type="button" class="mark" aria-label="Play from this step"${timed ? "" : " disabled"}>${ico(TICK[st.status] ?? "minus", "tick")}${ico("play", "play")}</button>`
+      : `<span class="mark">${ico(TICK[st.status] ?? "minus", "tick")}</span>`;
+    const why = st.status === "failed" && sc.failure_reason ? `<div class="why">${esc(sc.failure_reason)}</div>` : "";
+    return `${head}<li class="${st.status}${!video && first?.i === i ? " now" : ""}" data-i="${i}" style="--v: var(--${status})">
+      ${mark}<button type="button" class="go"${off}>${stepText(st.text)}${st.drift
+        ? `<span class="drift">runner recorded: ${esc(st.drift)}</span>` : ""}</span></button>${why}</li>`;
+  }).join("");
+  return `<div class="watch${media ? "" : " bare"}${width ? " sized" : ""}" data-card="${card}"
+      ${width ? `style="--ar: ${width} / 800"` : ""}
+      ${video ? `data-clips="${clips.map((_, j) => at + j).join(" ")}"` : ""}>
+    ${media || bar}
+    <ol class="steps">${items}</ol>
+  </div>`;
+}
+
+// Runner, time and attempts, as one quiet line in the header. The attempts' verdicts sit behind a hover.
+function runHTML(sc) {
+  const parts = [
+    // Whole seconds are all anyone reads off a run; under one second says so instead of "0s".
+    sc.elapsed_ms >= 100 && `<span class="time">${ico("clock")}${sc.elapsed_ms < 1000 ? "<1" : Math.floor(sc.elapsed_ms / 1000)}s</span>`,
+    sc.attempts?.length > 1 && `<abbr title="${esc(sc.attempts.map((a) => `${a.pass} ${a.run_id}: ${LABEL[a.verdict] ?? a.verdict}`).join("\n"))}">${sc.attempts.length} attempts</abbr>`,
+  ].filter(Boolean);
+  return (parts.length ? `<span class="run">${parts.join(" · ")}</span>` : "")
+    + (sc.runner ? `<span class="badge runner ${esc(sc.runner)}">${esc(sc.runner)}</span>` : "");
 }
 
 function scenarioHTML(sc) {
-  const bg = sc.steps.filter((s) => s.origin === "background");
-  const own = sc.steps.filter((s) => s.origin !== "background");
-  const bgFailed = bg.some((s) => s.status === "failed");
-  const bgOk = bg.every((s) => s.status === "passed");
-  // Collapsed by default: Background repeats identically in every scenario of a feature, so
-  // expanding it inline would bury each scenario's real first step behind duplicate frames.
-  const bgMark = bgFailed ? ico("xmark") + " failed" : bgOk ? ico("check") : ico("minus");
-  const bgHTML = bg.length ? `<details class="bg ${bgFailed ? "failed" : ""}" ${bgFailed ? "open" : ""}>
-      <summary>${ico("chevron-right", "chev")}Background · ${bg.length} step${bg.length === 1 ? "" : "s"} ${bgMark}</summary>
-      <div class="strip">${bg.map(stepHTML).join("")}</div>
-    </details>` : "";
-
-  const note = sc.verdict === "failed"
-    ? `<div class="failure">${ico("circle-xmark")}<div><b>${esc(sc.failed_step ?? "")}</b>${sc.failure_reason ? `<span>${esc(sc.failure_reason)}</span>` : ""}</div></div>`
-    : sc.verdict === "incomplete" || sc.verdict === "not_run"
-    ? `<div class="failure warn">${ico("circle-exclamation")}<div><b>Recorded ${sc.recorded_steps} of ${sc.expected_steps} steps, then stopped.</b><span>No step failed, so this is not a pass.</span></div></div>`
-    : "";
-
-  // Sub-100ms is the recorder's own overhead, not a measurement worth showing.
-  const dur = sc.elapsed_ms >= 100 ? `<span class="dur">${(sc.elapsed_ms / 1000).toFixed(1)}s</span>` : "";
-  const runner = sc.runner ? `<span class="badge ${esc(sc.runner)}">${esc(sc.runner)}</span>` : "";
+  const id = cardId(sc.feature, sc.name);
   const flakyBadge = sc.flaky ? `<span class="badge flaky">flaky</span>` : "";
-  const attempts = (sc.attempts ?? []).map((a) => `${esc(a.pass)} ${esc(a.run_id)}: ${esc(LABEL[a.verdict] ?? a.verdict)}`).join(" · ");
-  const flakyNote = sc.flaky
-    ? `<div class="failure flaky">${ico("triangle-exclamation")}<div><b>Flaky${sc.flaky_reason ? ": " + esc(sc.flaky_reason) : ""}</b><span class="attempts">${attempts}</span></div></div>`
-    : "";
-  return `<article class="card ${sc.verdict}" id="${cardId(sc.feature, sc.name)}" style="--v: var(--${sc.verdict})">
-    <div class="chead">
+  const replays = replaysOf(sc);
+  const broke = brokeAt(sc);
+  const head = `<div class="chead">
       <div class="left">${ico(VERDICT_ICON[sc.verdict], "verdict-icon")}<h3>${esc(sc.name)}</h3></div>
-      <div class="left"><span class="badge verdict">${LABEL[sc.verdict]}</span>${flakyBadge}${runner}${dur}</div>
-    </div>
-    ${bgHTML}
-    <div class="strip">${own.map(stepHTML).join("")}</div>
-    ${note}
-    ${flakyNote}
+      <div class="left">${sc.recorded_steps === 0 ? `<span class="stopped">runner stopped before step 1 of ${sc.expected_steps}</span>` : runHTML(sc)}${flakyBadge}</div>
+    </div>${sc.flaky ? `<div class="flaky-why">${esc(sc.flaky_reason ?? "attempts disagreed")}</div>` : ""}${broke.length
+      ? `<div class="resp-why">couldn't be finished at ${px(broke)} in the responsive replay</div>` : ""}`;
+  const stopped = sc.verdict === "incomplete" || sc.verdict === "not_run"
+    ? `<div class="failure warn">${ico("circle-exclamation")}<div><b>${unfinishedWhy(sc)}</b><span>No step failed, so this is not a pass.</span></div></div>`
+    : "";
+  // Nothing recorded and no replays: one row, no empty frames.
+  if (sc.recorded_steps === 0 && !replays.length) return `<article class="card empty ${sc.verdict}" id="${id}" style="--v: var(--${sc.verdict})">${head}</article>`;
+  if (!replays.length) return `<article class="card ${sc.verdict}" id="${id}" style="--v: var(--${sc.verdict})">
+    ${head}
+    ${watchHTML(sc, clipsFor(sc))}
+    ${stopped}
+  </article>`;
+  // With responsive replays, one chip row picks the run: the functional one (the verdict), or a width's replay.
+  const chips = (key) => `<div class="views widths" role="group" aria-label="Run">
+      <button type="button" data-view="f" aria-pressed="${key === "f"}">Functional${replays.some((w) => w.width === 1280) ? "" : " · 1280"}</button>
+      ${replays.map((w) => `<button type="button" data-view="${w.width}" aria-pressed="${key === String(w.width)}" style="--v: var(--${w.verdict})">${w.verdict === "passed" ? "" : ico(VERDICT_ICON[w.verdict])}${w.width}</button>`).join("")}
+    </div>`;
+  const functional = sc.recorded_steps === 0
+    ? `<div class="view" data-view="f"><div class="bar">${chips("f")}</div><span class="stopped-view">The functional run recorded nothing for this scenario.</span></div>`
+    : `<div class="view" data-view="f">${watchHTML(sc, clipsFor(sc), { views: chips("f") })}${stopped}</div>`;
+  const widths = replays.map((w) => {
+    const r = { ...w, feature: sc.feature, name: sc.name };
+    const why = w.verdict === "incomplete" || w.verdict === "not_run"
+      ? `<div class="why-width">Recorded ${w.recorded_steps} of ${w.expected_steps} steps at ${w.width}px, then stopped.</div>` : "";
+    return `<div class="view" data-view="${w.width}" hidden>
+      ${watchHTML(r, clipsFor(r, w.width), { views: chips(String(w.width)), width: w.width })}${why}</div>`;
+  }).join("");
+  return `<article class="card ${sc.verdict} has-views" id="${id}" style="--v: var(--${sc.verdict})">
+    ${head}
+    <div class="stack">${functional}${widths}</div>
   </article>`;
 }
 
-document.getElementById("report").innerHTML = DATA.features.map((f) => {
+document.getElementById("report").innerHTML = DATA.features.map((f, fi) => {
   const pass = f.scenarios.filter((s) => s.verdict === "passed").length;
-  const all = f.scenarios.length;
-  return `<section class="feature">
+  const total = f.scenarios.length;
+  return `<section class="feature" id="f-${fi}">
     <div class="fhead">
       <div>
         <h2>${esc(f.name || f.file.split("/").pop())}</h2>
         <span class="file">${esc(f.file)}</span>
       </div>
-      <span class="count" style="color: var(--${pass === all ? "passed" : "failed"})">${pass} / ${all}</span>
+      <span class="count" style="color: var(--${pass === total ? "passed" : "failed"})">${pass} / ${total}</span>
     </div>
-    ${f.testdata.length ? `<ul class="testdata">${f.testdata.map((d) => `<li>${ico("flask")}<span class="k">testdata:</span>${esc(d.command)}</li>`).join("")}</ul>` : ""}
+    ${f.testdata.length ? `<details class="testdata"><summary>${ico("chevron-right", "chev")}Test data · ${plural(f.testdata.length, "command")}</summary>
+      <ul>${f.testdata.map((d) => `<li>${esc(d.command)}</li>`).join("")}</ul></details>` : ""}
     ${f.scenarios.map(scenarioHTML).join("")}
   </section>`;
 }).join("");
@@ -362,13 +596,15 @@ function findingHTML(g) {
   const img = shot ? `<img loading="lazy" src="${DATA.images[shot.img]}" alt="${esc(g.summary)}">` : "";
   const paths = g.paths?.length ? g.paths : [g.path].filter(Boolean);
   const pages = paths.length > 3 ? `${paths.slice(0, 3).map(esc).join(", ")} and ${paths.length - 3} more` : paths.map(esc).join(", ");
-  const where = [pages && `on ${pages}`, g.target && `at <code>${esc(g.target)}</code>`, g.wcag && esc(g.wcag)]
+  const where = [pages && `on ${pages}`, g.target && `at <code>${esc(g.target)}</code>`,
+    g.widths?.length && `at ${[...g.widths].sort((a, b) => a - b).map((w) => `${w}px`).join(", ")}`, g.wcag && esc(g.wcag)]
     .filter(Boolean).join(" · ");
+  // A responsive finding links to the scenario's card, opened on the width that saw it.
   const seen = g.occurrences.map((o) =>
-    `<li><a href="#${cardId(o.feature, o.scenario)}">${esc(o.scenario)}</a> › ${esc(o.step)}</li>`).join("");
+    `<li><a href="#${cardId(o.feature, o.scenario)}"${o.width ? ` data-width="${o.width}"` : ""}>${esc(o.scenario)}</a> › ${esc(o.step)}${o.width ? ` <span class="dur">at ${o.width}px</span>` : ""}</li>`).join("");
   return `<div class="finding" style="--imp: var(--${esc(g.impact)})">
     <div class="body">
-      <div class="top"><span class="badge impact">${esc(g.impact)}</span><span class="badge source">${esc(g.source)}</span><code>${esc(g.rule)}</code></div>
+      <div class="top"><span class="badge impact">${ico(IMPACT_ICON[g.impact] ?? "equals")}${esc(g.impact)}</span><span class="badge source">${esc(g.source)}</span><code>${esc(g.rule)}</code></div>
       <p class="summary">${esc(g.summary)}</p>
       ${where ? `<div class="where">${where}</div>` : ""}
       ${g.detail ? `<div class="detail">${esc(g.detail)}</div>` : ""}
@@ -394,8 +630,259 @@ if (DATA.findings?.total) {
   el.hidden = false;
 }
 
-document.getElementById("footer").innerHTML = ico("camera") +
-  `${DATA.frames} frames · ${Object.keys(DATA.images).length} distinct images embedded · generated by browser-test`;
+document.getElementById("footer").innerHTML = ico("camera") + [
+  CLIPS.length && plural(CLIPS.length, "video clip"),
+  DATA.frames && `${DATA.frames} frames · ${Object.keys(DATA.images).length} distinct images`,
+].filter(Boolean).join(" · ") + ` · generated by <a href="https://github.com/robmadole/agent-tools/tree/main/plugins/testing/skills/browser-test">browser-test</a>`;
+
+// Clips are files beside the report (video/*.mp4), loaded only when their card comes near the screen: a big run
+// holds hundreds of them, and opening them all up front would stall the page.
+const load = new IntersectionObserver((entries) => entries.forEach((e) => {
+  if (!e.isIntersecting) return;
+  load.unobserve(e.target);
+  e.target.src = CLIPS[e.target.dataset.clip].src;
+}), { rootMargin: "800px 0px" });
+
+// One step list drives whatever the card shows. Picking a step's text puts the clips on that step, paused, and
+// the screenshot on that step's frame, so switching tabs shows the same moment. The play mark always plays the
+// clip, from that step, and brings the Video tab forward if Screenshots was showing.
+for (const watch of document.querySelectorAll(".watch")) {
+  const videos = [...watch.querySelectorAll("video")];
+  const img = watch.querySelector("figure.shot img");
+  const shots = SHOTS[watch.dataset.card];
+  const items = [...watch.querySelectorAll("ol.steps li[data-i]")];
+  const tabs = [...watch.querySelectorAll(".tabs [role=tab]")];
+  const clip = (v) => CLIPS[v.dataset.clip];
+  let tab = videos.length ? "video" : "shots";
+  let picked = items.find((li) => li.classList.contains("now")) ?? null;
+  const mark = (now) => items.forEach((li, k) => {
+    li.classList.toggle("now", k === now);
+  });
+  // The frame for a step: its own, or the latest one before it when it has none.
+  const showShot = (li) => {
+    if (!img || !li) return;
+    const i = +li.dataset.i;
+    const shot = shots.findLast((x) => x.i <= i) ?? shots[0];
+    img.src = shot.src;
+    img.alt = shot.alt;
+  };
+  // The highlight follows the clip being watched: with two actors, whichever was played or scrubbed last.
+  let lead = videos[0];
+  const paint = (v, t) => {
+    if (v !== lead || tab !== "video") return;
+    const times = clip(v).times;
+    let now = items.findIndex((li) => { const w = times[li.dataset.i]; return w && t >= w[0] && t < w[1]; });
+    if (now < 0 && t >= clip(v).duration - 0.05) now = items.findLastIndex((li) => times[li.dataset.i]);
+    if (now >= 0) picked = items[now];
+    mark(now);
+  };
+  const select = (name) => {
+    if (!tabs.length || name === tab) return;
+    tab = name;
+    for (const t of tabs) {
+      const on = t.dataset.tab === name;
+      t.setAttribute("aria-selected", on);
+      t.tabIndex = on ? 0 : -1;
+    }
+    for (const p of watch.querySelectorAll("[data-panel]")) p.hidden = p.dataset.panel !== name;
+    if (name === "shots") {
+      videos.forEach((v) => v.pause());
+      showShot(picked);
+      mark(items.indexOf(picked));
+    } else if (lead) paint(lead, lead.currentTime);
+  };
+  // Whose view: one actor's clip at a time. The new clip picks up at the same point in the same step, and keeps
+  // playing if the old one was.
+  const actorButtons = [...watch.querySelectorAll(".actors button")];
+  for (const b of actorButtons) b.addEventListener("click", () => {
+    const from = lead;
+    const to = videos.find((v) => v.closest("figure").dataset.actor === b.dataset.actor);
+    if (!to || to === from) return;
+    for (const x of actorButtons) x.setAttribute("aria-pressed", x === b);
+    const playing = from && !from.paused;
+    let at = null;
+    if (from && picked) {
+      const a = clip(from).times[picked.dataset.i], z = clip(to).times[picked.dataset.i];
+      if (a && z) at = Math.min(z[1], z[0] + Math.max(0, from.currentTime - a[0])) + (playing ? 0 : 0.02);
+    }
+    for (const f of watch.querySelectorAll("figure.clip")) f.hidden = f !== to.closest("figure");
+    from?.pause();
+    lead = to;
+    if (at != null) {
+      to.__fresh();
+      if (to.readyState >= 1) to.currentTime = at; else to.__pending = at;
+    }
+    if (playing) to.play(); else paint(to, at ?? to.currentTime);
+  });
+  // Actor chips are about the clips; the Screenshots tab has one frame per step whoever took it.
+  const actorBar = watch.querySelector(".actors");
+  const selectTab = select;
+  const selectAndBar = (name) => { selectTab(name); if (actorBar) actorBar.hidden = tab === "shots"; };
+  // A width chip moves to another view of the same scenario: it asks this one where it was and hands that over.
+  const live = () => items.filter((x) => !x.querySelector(".go")?.disabled);
+  // "Last" means someone watched or picked their way there. A card that only opened on its poster hasn't been
+  // watched, so its width switch lands on the same step the poster shows, the failure included.
+  let engaged = false;
+  watch.__state = () => ({ tab, i: picked ? +picked.dataset.i : null, last: engaged && Boolean(picked) && picked === live().at(-1) });
+  // Moving to another run (a width chip) keeps the step, except the last one: someone who watched one width to the
+  // end wants the next width from the top.
+  watch.__restore = ({ tab: t, i, last }) => {
+    if (t) selectAndBar(t);
+    const li = last ? live()[0] : items.find((x) => +x.dataset.i === i);
+    if (li) li.querySelector(".go").click();
+  };
+  watch.__pause = () => videos.forEach((v) => v.pause());
+  tabs.forEach((t, k) => {
+    t.addEventListener("click", () => selectAndBar(t.dataset.tab));
+    t.addEventListener("keydown", (e) => {
+      const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!d) return;
+      e.preventDefault();
+      const next = tabs[(k + d + tabs.length) % tabs.length];
+      next.focus();
+      selectAndBar(next.dataset.tab);
+    });
+  });
+  for (const v of videos) {
+    load.observe(v);
+    // Open on the frame the scenario ended on (the result, or the failure), not the blank page most clips start
+    // on. Pressing play from there starts from the top.
+    let fresh = true;
+    // A seek asked for before the clip loaded (a width chip switched to a view that was hidden, so never loaded)
+    // waits here until it can land.
+    const toPoster = () => {
+      if (v.__pending != null) { v.currentTime = v.__pending; v.__pending = null; }
+      else if (fresh) v.currentTime = clip(v).poster;
+    };
+    if (v.readyState >= 1) toPoster(); else v.addEventListener("loadedmetadata", toPoster, { once: true });
+    v.addEventListener("play", () => { lead = v; engaged = true; if (fresh) v.currentTime = 0; fresh = false; });
+    // A hidden actor's clip seeks along with the shown one, but the highlight follows the one on screen.
+    v.addEventListener("seeking", () => { if (!v.closest("figure").hidden) lead = v; });
+    v.addEventListener("seeked", () => paint(v, v.currentTime));
+    // timeupdate fires about four times a second and visibly lags a 1.2s step; this fires per frame shown.
+    const onFrame = (_, meta) => { paint(v, meta.mediaTime); v.requestVideoFrameCallback(onFrame); };
+    if ("requestVideoFrameCallback" in v) v.requestVideoFrameCallback(onFrame);
+    else v.addEventListener("timeupdate", () => paint(v, v.currentTime));
+    v.__fresh = () => { fresh = false; };
+    // The browser's controls sit over the bottom of the frame, and while paused they never fade, so they'd hide
+    // whatever the step left at the bottom of the page. Show them only while the pointer or keyboard is on the clip.
+    const controls = (on) => { v.controls = on; };
+    v.addEventListener("mouseenter", () => controls(true));
+    v.addEventListener("mouseleave", () => controls(document.activeElement === v && v.matches(":focus-visible")));
+    v.addEventListener("focus", () => controls(true));
+    v.addEventListener("blur", () => controls(v.matches(":hover")));
+  }
+  // Every actor's clip goes to the step, a hair past its start so the frame shown belongs to it and not to the
+  // step before.
+  const seek = (li, play) => {
+    // A step the shown actor's clip doesn't have (their recording ended early) moves to an actor's clip that does.
+    const shown = videos.find((v) => !v.closest("figure").hidden);
+    if (shown && !clip(shown).times[li.dataset.i]) {
+      const other = videos.find((v) => clip(v).times[li.dataset.i]);
+      if (other) watch.querySelector(`.actors button[data-actor="${CSS.escape(other.closest("figure").dataset.actor)}"]`)?.click();
+    }
+    for (const v of videos) {
+      const w = clip(v).times[li.dataset.i];
+      if (!w) continue;
+      v.__fresh();
+      v.pause();
+      if (v.readyState >= 1) v.currentTime = w[0] + 0.02; else v.__pending = w[0] + 0.02;
+      if (play && !v.closest("figure").hidden) v.play();
+    }
+    lead = videos.find((v) => clip(v).times[li.dataset.i] && !v.closest("figure").hidden) ?? lead;
+  };
+  for (const li of items) {
+    li.querySelector(".go").addEventListener("click", () => {
+      picked = li;
+      engaged = true;
+      seek(li, false);
+      showShot(li);
+      if (tab === "shots") mark(items.indexOf(li));
+    });
+    li.querySelector(".mark").addEventListener("click", () => {
+      if (!videos.length) return;
+      picked = li;
+      showShot(li);
+      selectAndBar("video");
+      seek(li, true);
+    });
+  }
+}
+
+// The feature nav, always shown: one button per feature, worst verdict as its icon, the one being read marked as current.
+if (DATA.features.length) {
+  const nav = document.getElementById("fnav");
+  const worst = (f) => ["failed", "incomplete", "not_run"].find((v) => f.scenarios.some((s) => s.verdict === v)) ?? "passed";
+  const attention = document.getElementById("attention");
+  // Needs attention takes the color and icon of its first row, which is its worst.
+  const first = attention.querySelector("li [style*='--v']");
+  const attn = first ? `<a href="#attention" style="--v: ${first.style.getPropertyValue("--v")}">${ico(first.querySelector("use")?.getAttribute("href").slice(3) ?? "triangle-exclamation")}Needs attention</a>` : "";
+  nav.innerHTML = `<div class="list">${attn}${
+    DATA.features.map((f, fi) => {
+      const v = worst(f);
+      return `<a href="#f-${fi}" style="--v: var(--${v})">${ico(VERDICT_ICON[v])}${esc(f.name || f.file.split("/").pop())}</a>`;
+    }).join("")}${DATA.findings?.total ? `<a href="#findings" style="--v: var(--serious)">${ico("triangle-exclamation")}Focus findings</a>` : ""}</div>
+    <button type="button" class="top" aria-label="Back to top" title="Back to top">${ico("to-top")}</button>`;
+  nav.hidden = false;
+  const list = nav.querySelector(".list");
+  nav.querySelector(".top").addEventListener("click", () =>
+    scrollTo({ top: 0 })); // smooth from html's scroll-behavior, instant with reduced motion
+  const links = [...nav.querySelectorAll("a")];
+  const targets = links.map((a) => document.getElementById(a.getAttribute("href").slice(1)));
+  let current = null;
+  const mark = () => {
+    const head = nav.closest("header");
+    const stuck = head.getBoundingClientRect().top <= 0.5 && scrollY > 0;
+    head.classList.toggle("stuck", stuck);
+    nav.classList.toggle("stuck", stuck);
+    // The current section is the last one whose top has passed under the nav.
+    const line = nav.getBoundingClientRect().bottom + 24;
+    const i = targets.reduce((k, t, j) => (t.getBoundingClientRect().top <= line ? j : k), -1);
+    const a = links[i] ?? null;
+    if (a === current) return;
+    current?.removeAttribute("aria-current");
+    current = a;
+    if (!a) return;
+    a.setAttribute("aria-current", "true");
+    // Keep the current button in sight without moving the page: scroll the nav only.
+    const l = a.offsetLeft, r = l + a.offsetWidth; // the list is the offset parent
+    if (l < list.scrollLeft) list.scrollTo({ left: l - 24 });
+    // Past the right edge: bring its end into view, but never so far that its start goes off the left.
+    else if (r > list.scrollLeft + list.clientWidth) list.scrollTo({ left: Math.max(0, Math.min(l - 8, r - list.clientWidth + 24)) });
+  };
+  let queued = false;
+  addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; mark(); }); } }, { passive: true });
+  mark();
+}
+
+// Run chips on a card with responsive replays: show that run's view, on the same step and tab as the one left behind.
+function showView(card, key) {
+  const views = [...card.querySelectorAll(":scope > .stack > .view")];
+  const from = views.find((v) => !v.hidden);
+  // A width with no replay of its own is the functional run's: 1280, the desktop width it is played at.
+  const to = views.find((v) => v.dataset.view === key) ?? views.find((v) => v.dataset.view === "f");
+  if (!to || to === from) return to;
+  const fw = from?.querySelector(".watch");
+  const state = fw?.__state();
+  fw?.__pause();
+  if (from) from.hidden = true;
+  to.hidden = false;
+  if (state) to.querySelector(".watch")?.__restore(state);
+  return to;
+}
+for (const card of document.querySelectorAll("article.has-views")) {
+  card.addEventListener("click", (e) => {
+    const b = e.target.closest(".widths button[data-view]");
+    if (!b) return;
+    showView(card, b.dataset.view)?.querySelector(`.widths button[data-view="${b.dataset.view}"]`)?.focus();
+  });
+}
+// A link that names a width (Needs attention, a responsive finding) opens the card on that width's replay.
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("a[data-width]");
+  const card = a && document.getElementById(a.getAttribute("href").slice(1));
+  if (card?.classList.contains("has-views")) showView(card, a.dataset.width);
+});
 
 // Full resolution on click: the screenshots are stored unscaled so a designer can check pixels.
 const box = document.getElementById("lightbox");
@@ -432,11 +919,15 @@ document.addEventListener("keydown", (e) => {
 });
 
 document.addEventListener("click", (e) => {
-  const img = e.target.closest("figure.step img, .finding img");
+  const img = e.target.closest("figure.shot img, .finding img");
   if (img) {
-    const group = img.closest("article.card") ?? img.closest("section.findings");
-    frames = [...group.querySelectorAll(img.matches(".finding img") ? ".finding img" : "figure.step img")];
-    show(frames.indexOf(img));
+    if (img.matches("figure.shot img")) {
+      frames = SHOTS[img.dataset.card];
+      show(Math.max(0, frames.findIndex((x) => x.src === img.getAttribute("src"))));
+    } else {
+      frames = [...document.querySelectorAll(".finding img")];
+      show(frames.indexOf(img));
+    }
     box.showModal();
     box.focus(); // showModal focuses the ‹ button, which draws a focus ring on a control nobody touched
   } else if (e.target === full) {

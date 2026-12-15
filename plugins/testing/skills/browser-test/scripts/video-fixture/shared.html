@@ -1,0 +1,51 @@
+<!doctype html>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared list</title>
+<!-- A page two browsers look at together, for video-selftest.js: what one adds, the other sees a moment later.
+     The list lives in the selftest's own server (GET/POST/DELETE /api/items) and every page polls it.
+     The form and the list sit below a tall block on purpose, so filling the field and reading the list both
+     have to scroll. -->
+<style>
+  body { margin:0; font:16px/1.5 system-ui, sans-serif; color:#1f2328; background:#f6f8fa; }
+  main { max-width:760px; margin:40px auto; background:#fff; border:1px solid #d1d9e0; border-radius:12px; padding:32px 40px; }
+  h1 { margin:0 0 20px; font-size:28px; }
+  .about { height:640px; background:#f6f8fa; border:1px solid #d1d9e0; border-radius:8px; padding:18px; margin-bottom:32px; }
+  form { display:flex; flex-wrap:wrap; gap:14px 20px; align-items:center; }
+  label { display:flex; gap:8px; align-items:center; }
+  input { font:inherit; padding:8px 10px; border:1px solid #d1d9e0; border-radius:6px; }
+  button { font:inherit; font-weight:600; padding:8px 18px; border-radius:6px; border:1px solid #0969da; background:#0969da; color:#fff; cursor:pointer; }
+  ul { padding-left:20px; min-height:48px; }
+  #count { color:#59636e; }
+</style>
+<main>
+  <h1>Shared list</h1>
+  <section class="about" aria-label="About this list"><b>Packing list</b><br>Everyone with this page open sees the same items.</section>
+  <form>
+    <label>Item <input name="new-item" autocomplete="off"></label>
+    <button>Add</button>
+  </form>
+  <p id="count" role="status">0 items</p>
+  <ul id="items" aria-label="Items"></ul>
+</main>
+<script>
+  const list = document.getElementById("items");
+  const draw = (items) => {
+    // Only touch the DOM when the list changed, so an idle page is a still page in a recording.
+    if (list.dataset.is === JSON.stringify(items)) return;
+    list.dataset.is = JSON.stringify(items);
+    list.replaceChildren(...items.map((name) => Object.assign(document.createElement("li"), { textContent: name })));
+    document.getElementById("count").textContent = `${items.length} item${items.length === 1 ? "" : "s"}`;
+  };
+  const refresh = () => fetch("/api/items").then((r) => r.json()).then(draw).catch(() => {});
+  document.querySelector("form").onsubmit = async (e) => {
+    e.preventDefault();
+    // Not form.elements.item: that is the collection's own item() method.
+    const input = e.target.querySelector("input");
+    if (!input.value.trim()) return;
+    await fetch("/api/items", { method: "POST", body: JSON.stringify({ name: input.value.trim() }) });
+    input.value = "";
+    refresh();
+  };
+  refresh();
+  setInterval(refresh, 250);
+</script>

@@ -197,7 +197,7 @@ const fails = (args) => {
 
   fails(["record", "--run", R2, "--feature", SPEC, "--scenario", "Valid credentials", "--step", VALID[0],
          "--status", "passed", "--pass", "replay"]);
-  ok("--pass only takes functional or focus");
+  ok("--pass only takes functional, focus or responsive");
 
   // Jev failing and Claude passing is the fallback working, not a disagreement.
   rec("Wrong password", BG[0], "failed", ["--run-id", "jev-1", "--runner", "jev"]);
@@ -291,13 +291,12 @@ const fails = (args) => {
   ok("lean summary caps occurrences and keeps the count");
 
   if (fs.existsSync(path.join(HERE, "..", "assets", "template.html"))) {
-    const out = path.join(ws, "focus.html");
-    const built = JSON.parse(run(["build", "--run", R2, "--out", out]));
-    const html = fs.readFileSync(out, "utf8");
+    const built = JSON.parse(run(["build", "--run", R2]));
+    const html = fs.readFileSync(built.out, "utf8");
     const data = JSON.parse(html.match(/const DATA = (.*);\n/)[1]);
     assert.strictEqual(data.findings.total, 5);
     assert.ok(data.images[data.findings.groups.find((x) => x.rule === "focus-not-moved").occurrences[0].img],
-      "the finding's screenshot was not embedded");
+      "the finding's screenshot was not written");
     assert.ok(built.images >= 1);
     ok("build embeds findings and their screenshots");
   }
@@ -333,6 +332,42 @@ const fails = (args) => {
   ok("shadow-root contrast and aria-controls incompletes are dropped and counted");
 }
 
+// --- responsive replay: one attempt per width, never a verdict, never a flake --------------------------
+{
+  const R3 = path.join(ws, "run-responsive");
+  run(["init", "--run", R3, SPEC]);
+  const rec = (step, status, extra = []) =>
+    run(["record", "--run", R3, "--feature", SPEC, "--scenario", "Valid credentials", "--step", step, "--status", status,
+         ...extra]);
+  const VALID = [...BG, 'When I fill "Email" with "free@example.com"', 'Then I should see "Dashboard"'];
+  for (const s of VALID) rec(s, "passed", ["--run-id", "claude-1"]);
+  // Jev can't do the last step at 320, Claude re-runs it at 320 and can't either; 768 passes.
+  for (const s of VALID.slice(0, 3)) rec(s, "passed", ["--run-id", "w320-jev", "--pass", "responsive", "--width", "320", "--runner", "jev"]);
+  rec(VALID[3], "failed", ["--run-id", "w320-jev", "--pass", "responsive", "--width", "320", "--runner", "jev", "--reason", "x"]);
+  for (const s of VALID.slice(0, 3)) rec(s, "passed", ["--run-id", "w320-claude", "--pass", "responsive", "--width", "320"]);
+  rec(VALID[3], "failed", ["--run-id", "w320-claude", "--pass", "responsive", "--width", "320", "--reason", "hidden behind a menu"]);
+  for (const s of VALID) rec(s, "passed", ["--run-id", "w768-jev", "--pass", "responsive", "--width", "768", "--runner", "jev"]);
+  fails(["record", "--run", R3, "--feature", SPEC, "--scenario", "Valid credentials", "--step", VALID[0],
+         "--status", "passed", "--pass", "responsive"]);
+  fails(["record", "--run", R3, "--feature", SPEC, "--scenario", "Valid credentials", "--step", VALID[0],
+         "--status", "passed", "--width", "320"]);
+  run(["finding", "--run", R3, "--feature", SPEC, "--scenario", "Valid credentials", "--step", VALID[0], "--focus", "responsive",
+       "--rule", "horizontal-overflow", "--impact", "serious", "--summary", "scrolls at 320px", "--target", "header", "--width", "320"]);
+  run(["finding", "--run", R3, "--feature", SPEC, "--scenario", "Valid credentials", "--step", VALID[0], "--focus", "responsive",
+       "--rule", "horizontal-overflow", "--impact", "serious", "--summary", "scrolls at 375px", "--target", "header", "--width", "375"]);
+  const s = JSON.parse(run(["summary", "--run", R3, "--steps"]));
+  const v = s.features[0].scenarios.find((x) => x.name === "Valid credentials");
+  assert.strictEqual(v.verdict, "passed", "a responsive failure must not touch the verdict");
+  assert.strictEqual(v.inconsistent, false, "a step that can't be done at 320px is not a flake");
+  const r = s.responsive.find((x) => x.name === "Valid credentials");
+  assert.deepStrictEqual(r.widths.map((w) => [w.width, w.verdict, w.runner]), [[320, "failed", "claude"], [768, "passed", "jev"]]);
+  assert.strictEqual(r.widths[0].failure_reason, "hidden behind a menu", "the later attempt at a width wins");
+  assert.deepStrictEqual(s.totals.responsive, { replays: 2, broke: 1 });
+  const g = s.findings.groups.find((x) => x.rule === "horizontal-overflow");
+  assert.deepStrictEqual(g.widths, [320, 375], "one element overflowing at two widths is one finding");
+  ok("responsive replays: latest attempt per width, never a verdict or a flake, findings carry their width");
+}
+
 // --- app text with replacement patterns, and --from items carrying their own scenario and screenshot ------
 {
   const rd = path.join(ws, "dollar-run");
@@ -350,12 +385,11 @@ const fails = (args) => {
   fs.writeFileSync(items, JSON.stringify([{ rule: "r", impact: "minor", summary: "s", scenario: "No such scenario" }]));
   fails(["finding", "--run", rd, "--feature", SPEC, "--scenario", first.scenario, "--step", first.step,
          "--focus", "responsive", "--from", items]);
-  const out = path.join(ws, "dollar.html");
-  run(["build", "--run", rd, "--out", out]);
+  const { out } = JSON.parse(run(["build", "--run", rd]));
   const data = JSON.parse(fs.readFileSync(out, "utf8").match(/const DATA = (.*);\n/)[1]);
   assert.ok(JSON.stringify(data).includes("saw $& and $' and $`"), "replacement patterns in app text survive build");
   const occ = data.findings.groups[0].occurrences[0];
-  assert.ok(occ.img && data.images[occ.img].startsWith("data:image/png;base64,"), "an item's screenshot path is loaded as an image");
+  assert.ok(occ.img && fs.existsSync(path.join(rd, data.images[occ.img])), "an item's screenshot path is written as a frame");
   ok("build keeps $& in app text; --from items are checked against the manifest and their screenshots loaded");
 }
 
@@ -375,10 +409,10 @@ const fails = (args) => {
   assert.ok(ftext.includes("http://localhost:4000") && ftext.includes("Sign in as qa@example.com."));
   assert.ok(ftext.includes(`${rd}/shots/<slug>-<n>.png`), "screenshot instructions point at this run");
   assert.ok(ftext.includes("{playwright tool prefix}") && ftext.includes("{report command}"), "per-runner values left alone");
-  const fo = JSON.parse(run(["runner", "--run", rd, "--pass", "focus", "--config", cfg, "--foci", "accessibility,responsive"]));
+  const fo = JSON.parse(run(["runner", "--run", rd, "--pass", "focus", "--config", cfg, "--foci", "accessibility"]));
   const otext = fs.readFileSync(fo.file, "utf8");
   assert.deepStrictEqual(fo.unfilled, []);
-  assert.ok(otext.includes("## Focus pass") && otext.includes("## Accessibility") && otext.includes("## Responsive design"));
+  assert.ok(otext.includes("## Focus pass") && otext.includes("## Accessibility") && !otext.includes("## Responsive"));
   assert.ok(!/^name: /m.test(otext), "focus frontmatter stripped");
   assert.ok(otext.includes(path.join(rd, "focus")) && otext.includes("axe.min.js") && !otext.includes("{axe path}"));
   assert.ok(!otext.includes("browser_take_screenshot` with `type: \"png\"`, `scale: \"css\"`, and\n   `filename: \"" + rd + "/shots"),
@@ -386,6 +420,16 @@ const fails = (args) => {
   assert.ok(fs.existsSync(path.join(rd, "focus")));
   fails(["runner", "--run", rd, "--pass", "focus", "--config", cfg]);
   fails(["runner", "--run", rd, "--pass", "focus", "--config", cfg, "--foci", "nope"]);
+  // Responsive runs in its own replay, one runner file per width.
+  fails(["runner", "--run", rd, "--pass", "focus", "--config", cfg, "--foci", "accessibility,responsive"]);
+  fails(["runner", "--run", rd, "--pass", "responsive", "--config", cfg]);
+  const rs = JSON.parse(run(["runner", "--run", rd, "--pass", "responsive", "--width", "375", "--config", cfg, "--shots", "--video"]));
+  const rtext = fs.readFileSync(rs.file, "utf8");
+  assert.ok(rs.file.endsWith("runner-responsive-375.md"));
+  assert.deepStrictEqual(rs.unfilled, []);
+  assert.ok(rtext.includes("## Responsive replay at 375px") && rtext.includes("page.__setWidth(375)"));
+  assert.ok(rtext.includes(", width: 375 })"), "video starts at the replay's width");
+  assert.ok(rtext.includes(`${rd}/shots/<slug>-<n>.png`) && rtext.includes(path.join(rd, "responsive")));
   ok("runner writes each pass's instructions with shared values filled and per-runner ones left");
 }
 
@@ -498,11 +542,14 @@ ok("phase creates run.db before init, overwrites the current phase, refuses unkn
 
 // --- build ---------------------------------------------------------------------------------------
 if (fs.existsSync(path.join(HERE, "..", "assets", "template.html"))) {
-  const out = path.join(ws, "report.html");
-  const built = JSON.parse(run(["build", "--run", RUN, "--out", out]));
-  const html = fs.readFileSync(out, "utf8");
+  const built = JSON.parse(run(["build", "--run", RUN]));
+  assert.strictEqual(built.out, path.resolve(RUN, "report.html"), "build writes report.html into the run folder");
+  const html = fs.readFileSync(built.out, "utf8");
   assert.ok(!html.includes("__DATA__"), "the data marker was not substituted");
-  assert.ok(html.includes("data:image/png;base64,"), "screenshots were not embedded");
+  assert.ok(!html.includes("data:image/"), "screenshots should be files, not embedded");
+  assert.ok(/"frames\/[0-9a-f]{16}\.png"/.test(html), "screenshots are linked from frames/");
+  assert.strictEqual(fs.readdirSync(path.join(RUN, "frames")).length, 1, "one frame file per distinct image");
+  fails(["build", "--run", RUN, "--out", path.join(ws, "x.html")]);
   assert.ok(!/<\/script>/i.test(JSON.stringify(built)), "build output should be inert");
   // All four steps were handed the same file, so dedupe must collapse them to one stored image.
   assert.strictEqual(built.frames, 4, "every step should still get its own frame");
