@@ -174,12 +174,16 @@ Give each one: the section's title, its summary, and its diff — then
   parts that changed.
 - **Style**: use the default profile, **skip the first-time branding gate, and
   ask no questions** — nobody is waiting to answer them. Palette matches the
-  review UI: paper `#ffffff`, ink `#1f2328`, muted `#59636e`, accent `#0969da`.
+  review UI's light theme: paper `#FDFCFA`, ink `#23211E`, muted `#6E6860`,
+  accent `#2F6F6A` (teal). Always this light palette, with a paper background
+  rect: the UI shows diagrams on a light plate in dark mode too, so one drawing
+  serves both themes.
   Size: the **`doc-inline` preset** (`viewBox="0 0 960 600"`) with the
   **`presentation` type ramp** (16px node names, 12px sublabels, 12px arrow
-  labels) — not the standard ramp. The review panel is ~730px, so the diagram
-  renders at ~0.76 scale to fit without sideways scrolling; the bigger ramp is
-  what lands the labels at their intended size once it's scaled down.
+  labels) — not the standard ramp. The review column is 880px and the diagram
+  area inside it ~840px, so the diagram renders at ~0.87 scale to fit without
+  sideways scrolling; the bigger ramp keeps the labels comfortably legible once
+  it's scaled down.
 - **Never hand-author the SVG.** Tell each subagent: invoke the
   `diagram-design` skill, and if it can't load it, stop and say so rather than
   drawing anything itself. A hand-rolled diagram looks legitimate in the UI
