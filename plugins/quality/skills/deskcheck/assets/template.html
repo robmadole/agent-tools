@@ -306,6 +306,9 @@
      the same capsule inside a card, so it gets 2px back */
   .file-head .capsule { height:28px; margin-right:-2px; }  /* its halves are 2px wider: -2px puts its divider over the hunks' */
   .file-head .capsule .cap-toggle, .file-head .capsule button.mark { width:34px; }
+  /* the section's capsule sits on the open ground too, so it matches the file's */
+  .sec-end .capsule { height:28px; margin-right:-2px; }
+  .sec-end .capsule .cap-toggle { width:34px; }
   .capsule button:hover { background:var(--more-hover); }
   .capsule button:focus-visible { outline:none; box-shadow:inset 0 0 0 2px var(--accent); }
   .capsule:has(button.mark.on) { border-color:var(--done); }
