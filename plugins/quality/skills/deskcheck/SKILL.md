@@ -105,13 +105,30 @@ Write `$WS/sections.json`:
       "id": "kebab-slug",
       "title": "Human title",
       "difficulty": 5,
-      "summary": "2–3 sentences: what this is and what to scrutinize while reviewing it.",
+      "summary": "One or two short spoken sentences; see Summaries below.",
       "files": ["lib/foo.ex", "test/foo_test.exs"],
       "extra_hunks": [{"file": "lib/router.ex", "index": 2}]
     }
   ]
 }
 ```
+
+**Summaries.** Write each one the way you'd tell a workmate about the section
+out loud, leaning over their desk: what it does and, if there is one, the thing
+to watch for. One or two short sentences, about 30 words at most. No function,
+class, file or variable names, no code in backticks, no line numbers; the diff
+below shows all of that. Say "the webhook handler now ignores repeat
+deliveries", not "`handle_webhook()` checks `delivery_id` against
+`seen_deliveries` before dispatching". The same goes for summaries passed to
+`sections.py --summary` later.
+
+- Good: "Refresh tokens now rotate every time they're used, and the old one gets
+  revoked. Worth checking what happens if two requests race with the same
+  token."
+- Too much: "Modifies `issue_token()` to accept a `rotate_from` parameter and
+  calls `revoke()` on the prior token, updating `validate()` to reject revoked
+  tokens; also adds tests in `test_tokens.py` covering rotation, revocation and
+  expiry edge cases."
 
 `files` pulls in every hunk of those files. `extra_hunks` pulls single hunks
 from files that mostly belong to another section (e.g. the one route added in
@@ -134,7 +151,7 @@ and go straight to §4; the review works exactly the same without it, and no
 diagram is far better than a hand-drawn one.
 
 A section diagram is orientation: it explains **the mechanism the section
-changes**, not its file list (the sidebar's file tree is the file index). Draw
+changes**, not its file list (the sidebar's files drawer is the file index). Draw
 one only where a reviewer actually needs the orientation:
 
 - Sections with `difficulty >= 4`, hardest first, **cap 3**. Never the synthetic
@@ -174,12 +191,16 @@ Give each one: the section's title, its summary, and its diff — then
   parts that changed.
 - **Style**: use the default profile, **skip the first-time branding gate, and
   ask no questions** — nobody is waiting to answer them. Palette matches the
-  review UI: paper `#ffffff`, ink `#1f2328`, muted `#59636e`, accent `#0969da`.
+  review UI's light theme: paper `#FDFCFA`, ink `#23211E`, muted `#6E6860`,
+  accent `#2F6F6A` (teal). Always this light palette, with a paper background
+  rect: the UI shows diagrams on a light plate in dark mode too, so one drawing
+  serves both themes.
   Size: the **`doc-inline` preset** (`viewBox="0 0 960 600"`) with the
   **`presentation` type ramp** (16px node names, 12px sublabels, 12px arrow
-  labels) — not the standard ramp. The review panel is ~730px, so the diagram
-  renders at ~0.76 scale to fit without sideways scrolling; the bigger ramp is
-  what lands the labels at their intended size once it's scaled down.
+  labels) — not the standard ramp. The review column is 880px and the diagram
+  area inside it ~840px, so the diagram renders at ~0.87 scale to fit without
+  sideways scrolling; the bigger ramp keeps the labels comfortably legible once
+  it's scaled down.
 - **Never hand-author the SVG.** Tell each subagent: invoke the
   `diagram-design` skill, and if it can't load it, stop and say so rather than
   drawing anything itself. A hand-rolled diagram looks legitimate in the UI
@@ -219,7 +240,8 @@ The server re-resolves the merge base and re-diffs on every page load, so
 content changes to sectioned files just appear (and content-hash marks
 invalidate where the content really changed). Files that change but appear in
 no section are collected automatically into a synthetic **"Unsectioned
-changes"** section at the bottom — reviewable immediately, so nothing escapes.
+changes"** section at the top, next to "New since review" — reviewable
+immediately, so nothing escapes.
 With `--watch-drift` the server also prints `DRIFT_DETECTED` (and keeps serving)
 to wake you via the Monitor (see step 4). When that fires — or the user mentions
 drift, or you see unsectioned files on a resume — read the new files' diffs and
@@ -329,7 +351,7 @@ When a PR exists, the reviewer can also **post** back from the UI: clicking a
 diff line's number opens a composer that creates a new inline review comment,
 and every inline thread carries a **"Reply…" field** at its foot for threaded
 replies. On the reviewer's **own** comments, quiet `Edit` and `Delete`
-(two-click confirm) tools sit at the comment's top-right, beside an
+(the browser asks to confirm a delete) tools sit at the comment's top-right, beside an
 open-on-GitHub link. All go through `gh` (POST/PATCH/DELETE on the line-based
 `pulls/{n}/comments` API) and take effect **immediately** — one GitHub
 notification each, no pending-review batching. The compose/edit/delete
@@ -359,8 +381,8 @@ Leave the server running; don't kill it when the conversation moves on.
 Separate from GitHub comments, the reviewer can leave **local notes** —
 private, line-anchored annotations that never touch GitHub and need no PR. In
 the UI, the line-number "+" opens a composer with a **PR comment | Private
-note** toggle (note-only when there's no PR); notes render as purple cards
-inline, marked "saved locally". They live in
+note** toggle (note-only when there's no PR); notes render as plum-accented
+cards inline, marked "saved locally". They live in
 `$WS/review.db`, so **you can read them and act on them** when the user asks
 ("write up my notes", "turn these into PR comments", "start fixing what I
 flagged"):
@@ -393,11 +415,11 @@ Marks are independent per level, collapse is the shared effect: marking a
 **hunk** reviewed collapses that hunk; marking a **file** reviewed collapses
 the file but does not mark its hunks; marking a **section** reviewed collapses
 the section but does not mark its files or hunks. Anything collapsed can be
-reopened by clicking its header. The left nav lists sections with a per-section
+reopened from its capsule's chevron (or by clicking a file or hunk header). The left nav lists sections with a per-section
 progress bar counting hunks *covered* — a hunk counts when it or its whole
 file is marked reviewed. When every changed file is sectioned (no drift) and
-every hunk is covered, a green "Fully Reviewed" badge appears at the top of
-the nav. Marking a file also snapshots its content (as git's diff presents
+every hunk is covered, the progress bar in the side bar's footer turns into a
+check. Marking a file also snapshots its content (as git's diff presents
 it — staging-proof); when the file later changes, the UI shows only the
 **changes since your review** (with a toggle to the full diff) instead of
 resurfacing the whole file. Marks with no stored snapshot are reconstructed
@@ -406,7 +428,7 @@ the matching commit's content is recovered automatically; only marks made
 against never-committed working-tree states fall back to the full diff. Files pulled in via `extra_hunks` show only their
 hunk's mark button (the rest of that file belongs to another section), and a
 file whose content changed after being marked shows a "changed since review"
-badge instead of staying silently green.
+badge instead of staying silently reviewed.
 
 Collapsed context between hunks (and above the first hunk / below the last)
 shows a clickable "↕ N hidden lines" strip that unfolds those lines in ~20-line

@@ -345,9 +345,14 @@ def review_model(args):
             'id': '_unsectioned',
             'title': 'Unsectioned changes',
             'difficulty': 2,
-            'summary': 'Files that changed after sections were generated (new '
-                       'commits or working-tree edits). Reviewable now — ask '
-                       'Claude to re-section the review to fold them in properly.',
+            # with --watch-drift Claude is told and folds them in on its own
+            'summary': ('Files that changed after the sections were written. '
+                        'Claude is folding them into the sections; you can '
+                        'review them here in the meantime.'
+                        if getattr(args, 'watch_drift', False) else
+                        'Files that changed after the sections were written. '
+                        'Review them here, or ask Claude to fold them into '
+                        'the sections.'),
             'files': unsectioned,
         }]
     all_entries = multi_file_hunks(args.repo, args.target, paths, base=base)

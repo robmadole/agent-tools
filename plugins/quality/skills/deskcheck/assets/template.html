@@ -5,704 +5,857 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PR Review</title>
 <link rel="stylesheet" href="/assets/fonts.css">
+<script>
+// Resolve the saved theme (light | dark | auto) before first paint, so a dark
+// page never flashes light. Auto follows the OS, live.
+(() => {
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  const apply = () => {
+    let t = 'auto';
+    // a cookie, not localStorage: each review is served on its own port, and
+    // only cookies carry across ports on the same host
+    t = (document.cookie.match(/(?:^|; )deskcheck-theme=(light|dark|auto)/) || [])[1] || 'auto';
+    document.documentElement.dataset.theme = t === 'auto' ? (mq.matches ? 'dark' : 'light') : t;
+    document.documentElement.dataset.themePref = t;
+  };
+  apply();
+  mq.addEventListener('change', apply);
+  const w = +((document.cookie.match(/(?:^|; )deskcheck-nav-w=(\d+)/) || [])[1] || 0);
+  if (w) document.documentElement.style.setProperty('--nav-w', w + 'px');
+  window.applyTheme = apply;
+})();
+</script>
 <style>
+  /* ===== Design tokens: light "Limestone", dark "Smoked Glass" ===== */
   :root {
-    --bg:#f6f8fa; --panel:#fff; --border:#d1d9e0; --text:#1f2328; --muted:#59636e;
-    --add-bg:#e6ffec; --add-ln:#ccffd8; --del-bg:#ffebe9; --del-ln:#ffd7d5;
-    --accent:#0969da; --accent-bg:#ddf4ff; --done:#1a7f37; --done-bg:#dafbe1;
-    --done-soft:rgba(26,127,55,.35); --difficulty:#bf3989;
-    /* not done yet: the In Review badge, "changed since review" */
-    --pending:#9a6700; --pending-bg:#fff8c5; --pending-line:#d4a72c; --pending-strong:#5f3f00;
-    --hunk-bg:#f1f8ff; --accent-strong:#0a5cc7; --on-accent:#fff;
-    --emph-add:#abf2bc; --emph-del:#ffc1bc; --danger:#cf222e;
-    /* private notes: purple, so they never read as a GitHub comment */
-    --note:#8250df; --note-strong:#6639b8; --note-bg:#efe1fb; --note-surface:#faf5ff;
-    /* top bar gutter and the gap between its cells; tighter on a narrow window */
-    --tb-gap:20px;
+    color-scheme:light;
+    --ground:#E7E3DD; --ground-glow:#F3EEE6; --ground-shade:#D9D2C8;
+    --glass-top:rgba(255,253,250,.72); --glass-bottom:rgba(255,253,250,.42);
+    --glass-edge:rgba(255,255,255,.70); --glass-highlight:rgba(255,255,255,.90);
+    --glass-shadow:rgba(60,48,36,.22);
+    --ink:#23211E; --text:#4A453F; --muted:#6E6860; --faint:#8A847B;
+    --accent:#2F6F6A; --accent-2:#3A7F78; --accent-hover:rgba(47,111,106,.08);
+    --accent-current:rgba(47,111,106,.12); --on-accent:#fff;
+    --done:var(--accent); --on-done:#fff;
+    --difficulty:#A2475A; --difficulty-empty:#E5D3D3;
+    --track:rgba(35,33,30,.09); --hair:rgba(35,33,30,.10); --hair-2:rgba(35,33,30,.06);
+    --row-hover:rgba(255,255,255,.50); --row-pressed:rgba(35,33,30,.07);
+    --row-open:rgba(255,255,255,.85); --row-open-ring:rgba(60,48,36,.05);
+    --more-hover:rgba(35,33,30,.06); --more-active:rgba(35,33,30,.10);
+    --drift:#9A6416; --drift-tint:rgba(176,120,40,.12);
+    --note:#7A5196; --note-strong:#5E3B7A; --note-tint:rgba(122,81,150,.10);
+    --card:#FDFCFA; --card-2:#FFFFFF; --card-head:rgba(35,33,30,.025);
+    --card-shadow:0 1px 2px rgba(60,48,36,.05), 0 12px 28px -18px rgba(60,48,36,.18);
+    --cap-bg:rgba(255,255,255,.6); --cap-border:rgba(35,33,30,.14); --cap-highlight:rgba(255,255,255,.8);
+    --add-bg:rgba(62,122,78,.09); --add-ln:rgba(62,122,78,.13); --add-sign:#3E7A4E;
+    --del-bg:rgba(162,71,90,.08); --del-ln:rgba(162,71,90,.12); --del-sign:#A2475A;
+    --emph-add:rgba(62,122,78,.22); --emph-del:rgba(162,71,90,.20);
+    --danger:#A2475A; --scrim:rgba(35,33,30,.22); --fade:rgba(244,241,236,.95);
+    --tk-kw:#9A4A2F; --tk-str:#7A6420; --tk-cmt:#8A847B; --tk-fn:#3F4F7A;
+    --tk-bi:#8A4F2E; --tk-tag:#3E7A4E; --tk-num:#7A3F6A;
+    --sans:'Geist',system-ui,-apple-system,sans-serif;
+    --mono:'Geist Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+    --nav-w:clamp(240px, 24vw, 340px);
+  }
+  /* the theme is chosen in the footer's ••• menu (Auto follows the OS); the
+     head script resolves it to data-theme before first paint */
+  :root[data-theme="dark"] {
+    color-scheme:dark;
+      --ground:#24211E; --ground-glow:#3A342D; --ground-shade:#2F2A25;
+      --glass-top:rgba(255,246,232,.10); --glass-bottom:rgba(255,246,232,.04);
+      --glass-edge:rgba(255,255,255,.10); --glass-highlight:rgba(255,255,255,.08);
+      --glass-shadow:rgba(0,0,0,.55);
+      --ink:#EDE8E1; --text:#CFC8BE; --muted:#A39C92; --faint:#7D766D;
+      --accent:#7DC2B8; --accent-2:#8ACBC1; --accent-hover:rgba(125,194,184,.10);
+      --accent-current:rgba(125,194,184,.16); --on-accent:#14211F; --on-done:#14211F;
+      --difficulty:#E38FA1; --difficulty-empty:#4A3A3D;
+      --track:rgba(255,255,255,.09); --hair:rgba(237,232,225,.10); --hair-2:rgba(237,232,225,.06);
+      --row-hover:rgba(255,255,255,.05); --row-pressed:rgba(0,0,0,.18);
+      --row-open:rgba(255,246,232,.08); --row-open-ring:rgba(255,255,255,.08);
+      --more-hover:rgba(255,255,255,.06); --more-active:rgba(255,255,255,.10);
+      --drift:#E2B56B; --drift-tint:rgba(226,181,107,.14);
+      --note:#B596D0; --note-strong:#CDB4E3; --note-tint:rgba(181,150,208,.14);
+      --card:#2B2724; --card-2:#312C28; --card-head:rgba(237,232,225,.025);
+      --card-shadow:0 12px 28px -18px rgba(0,0,0,.6);
+      --cap-bg:rgba(255,255,255,.05); --cap-border:rgba(237,232,225,.14); --cap-highlight:rgba(255,255,255,.06);
+      --add-bg:rgba(94,158,110,.13); --add-ln:rgba(94,158,110,.20); --add-sign:#5E9E6E;
+      --del-bg:rgba(227,143,161,.11); --del-ln:rgba(227,143,161,.18); --del-sign:#E38FA1;
+      --emph-add:rgba(94,158,110,.32); --emph-del:rgba(227,143,161,.28);
+      --danger:#E38FA1; --scrim:rgba(0,0,0,.45); --fade:rgba(40,36,32,.95);
+      --tk-kw:#E0A27E; --tk-str:#D4BE7A; --tk-cmt:#7D766D; --tk-fn:#A9B8E0;
+      --tk-bi:#D9A27A; --tk-tag:#8CC29A; --tk-num:#D49AC4;
   }
   * { box-sizing:border-box; }
-  button, textarea { font-family:inherit; }
-  body { margin:0; font:14px/1.45 'Cousine',ui-monospace,SFMono-Regular,Menlo,monospace;
-         color:var(--text); background:var(--bg);
-         display:flex; flex-direction:column; height:100vh; overflow:hidden; }
-  code, .code, .hunk-header, .file-path {
-    font-family:'Cousine',ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; }
-
-  /* ---- top bar ---- */
-  #topbar { flex:none; display:flex; align-items:stretch; justify-content:space-between;
-            gap:var(--tb-gap); padding:0 var(--tb-gap); background:var(--panel);
-            border-bottom:1px solid var(--border); }
-  #topbar .tb-left { min-width:0; display:flex; flex-direction:column;
-                     justify-content:center; padding:10px 0; }
-  #topbar .tb-right { display:flex; align-items:stretch; gap:var(--tb-gap); flex:none; }
-  #topbar h1 { font-size:clamp(15px, 0.6vw + 10px, 18px); line-height:1.3; margin:0;
-               overflow-wrap:anywhere; text-wrap:balance; }
-  #topbar .sub { color:var(--muted); font-size:12px; margin-top:2px; overflow-wrap:anywhere; }
-  #overall { display:flex; align-items:center; color:var(--muted); font-size:12px;
-             white-space:nowrap; }
-
-  /* ---- left nav ---- */
-  #main-row { flex:1; display:flex; min-height:0; }
-  /* shrinks on a narrow window so the diff keeps room; 420 on a wide one */
-  #nav { width:clamp(240px, 30vw, 420px); flex:none; overflow-y:auto; background:var(--panel);
-         border-right:1px solid var(--border); padding:16px; }
-  /* "In Review" -> checkmark: label collapses and the check expands, so the
-     whole cell animates its width. Structure is built once (see applyState) so
-     the transition survives state updates. */
-  #fully-reviewed { display:flex; align-items:center; white-space:nowrap;
-                    padding-left:var(--tb-gap); border-left:1px solid var(--border);
-                    font-weight:600; font-size:13px; color:var(--pending);
-                    overflow:hidden; transition:color .35s ease; }
-  #fully-reviewed.on { color:var(--done); }
-  #fully-reviewed .fr-label { overflow:hidden; max-width:80px;
-                    transition:max-width .35s ease, opacity .2s ease; }
-  #fully-reviewed.on .fr-label { max-width:0; opacity:0; }
-  #fully-reviewed .fr-check { display:flex; align-items:center; width:0; overflow:hidden;
-                    transition:width .35s ease; }
-  #fully-reviewed.on .fr-check { width:28px; }
-  #fully-reviewed .fr-check svg { width:28px; height:28px; flex:none; }
-  @media (prefers-reduced-motion: reduce) {
-    #fully-reviewed, #fully-reviewed .fr-label, #fully-reviewed .fr-check { transition:none; }
-  }
-  @media (max-width: 900px) { :root { --tb-gap:12px; } }
-  #topbar .pr-link { display:flex; align-items:center; gap:6px; padding-left:var(--tb-gap);
-                     border-left:1px solid var(--border); font-weight:600; }
-  .pr-link { font-size:12px; color:var(--accent); text-decoration:none;
-             white-space:nowrap; }
-  button.refresh { border:1px solid var(--border); background:var(--panel);
-                   border-radius:6px; padding:3px 8px; font-size:11px;
-                   cursor:pointer; color:var(--muted); white-space:nowrap; }
-  button.refresh:hover { border-color:var(--accent); color:var(--accent); }
-  button.refresh:disabled { opacity:.6; cursor:default; }
-  button.refresh.busy svg { animation:spin 1s linear infinite; }
-  /* in a section header it becomes a full-height, icon-only divider cell */
-  .sec-head > button.refresh { align-self:stretch; flex:none; width:48px;
-                               margin:-12px -16px -12px 0;
-                               display:flex; align-items:center; justify-content:center;
-                               padding:0; border:none; border-radius:0;
-                               border-left:1px solid color-mix(in srgb, var(--text) 14%, transparent);
-                               background:none;
-                               color:var(--muted); }
-  .sec-head > button.refresh:hover { color:var(--accent);
-                               border-left-color:color-mix(in srgb, var(--text) 14%, transparent); }
+  button, textarea, input { font-family:inherit; }
+  body { margin:0; height:100vh; overflow:hidden; display:flex;
+         font:14px/1.45 var(--sans); color:var(--text);
+         background:var(--ground);
+         background-image:radial-gradient(ellipse 50% 40% at 8% 6%, var(--ground-glow) 0%, transparent 70%),
+                          radial-gradient(ellipse 50% 50% at 92% 100%, var(--ground-shade) 0%, transparent 70%);
+         -webkit-font-smoothing:antialiased; }
+  code, .code, .hunk-header, .file-path { font-family:var(--mono); font-size:12.5px; }
+  svg.fa-icon { width:14px; height:14px; fill:currentColor; vertical-align:-2px; flex:none; }
+  .muted { color:var(--faint); font-size:12px; }
+  .glass { border-radius:22px;
+           background:linear-gradient(160deg, var(--glass-top) 0%, var(--glass-bottom) 100%);
+           -webkit-backdrop-filter:blur(24px) saturate(140%); backdrop-filter:blur(24px) saturate(140%);
+           border:1px solid var(--glass-edge);
+           box-shadow:0 1px 0 var(--glass-highlight) inset, 0 20px 50px -12px var(--glass-shadow),
+                      0 2px 6px rgba(60,48,36,.06); }
   @keyframes spin { to { transform:rotate(360deg); } }
-  button.new-comments { display:block; width:fit-content; margin:0 0 10px; padding:6px 10px;
-                        border:1px solid var(--accent); background:var(--accent-bg);
-                        color:var(--accent); border-radius:6px; font-size:12px;
-                        cursor:pointer; }
+  /* the uppercase mono label used for pills and panel labels */
+  .label, .stale, .wip, .tag { font-family:var(--mono); font-size:11px; line-height:16px;
+           letter-spacing:.04em; text-transform:uppercase; }
+
+  /* ===== Side bar: floating glass with a pinned review footer ===== */
+  #main-row { flex:1; display:flex; min-height:0; min-width:0; position:relative; }
+  #nav { position:relative; z-index:20; width:var(--nav-w); flex:none; margin:16px 0 16px 16px;
+         display:flex; flex-direction:column; padding:18px 12px 12px; }
+  /* drag (or arrow keys) to resize the bar; double-click resets */
+  #nav-resize { position:absolute; top:28px; bottom:28px; right:-12px; width:12px; z-index:2;
+                cursor:col-resize; display:flex; align-items:center; justify-content:center;
+                outline:none; touch-action:none; }
+  #nav-resize::after { content:''; width:4px; height:44px; border-radius:2px; background:var(--hair);
+                       opacity:0; transition:opacity .15s, background-color .15s; }
+  #nav:hover #nav-resize::after, #nav-resize:focus-visible::after { opacity:1; }
+  #nav-resize:hover::after, #nav-resize.dragging::after, #nav-resize:focus-visible::after {
+    opacity:1; background:var(--accent); }
+  body.resizing { cursor:col-resize; user-select:none; }
+  body.resizing #content { pointer-events:none; }
+  #nav-head { display:flex; justify-content:space-between; align-items:center;
+              padding:0 10px 10px; flex:none; }
+  /* a glass panel's heading: the side bar's "Sections", the drawer's "Files" */
+  .panel-label { margin:0; font-size:12px; line-height:16px; font-weight:500; letter-spacing:.08em;
+                 text-transform:uppercase; color:var(--muted); }
+  #nav-head .pos { font-family:var(--mono); font-size:12px; color:var(--muted); }
+  #nav-scroll { position:relative; flex:1; min-height:0; }
+  #sections-nav { position:absolute; inset:0; overflow-y:auto; overscroll-behavior:contain;
+                  display:flex; flex-direction:column; gap:2px; padding:2px 2px 24px;
+                  scrollbar-width:thin; scrollbar-color:var(--track) transparent; }
+  #nav-scroll::before, #nav-scroll::after { content:''; position:absolute; left:0; right:8px;
+                  z-index:1; pointer-events:none; opacity:0; transition:opacity .2s; }
+  #nav-scroll::before { top:0; height:28px; background:linear-gradient(180deg, var(--fade), transparent); }
+  #nav-scroll::after { bottom:0; height:40px; background:linear-gradient(0deg, var(--fade), transparent); }
+  #nav-scroll.more-above::before, #nav-scroll.more-below::after { opacity:1; }
+
+  .nav-item { display:flex; gap:10px; padding:10px; border-radius:12px; cursor:pointer;
+              position:relative; outline:none; transition:opacity .3s ease; }
+  .nav-item:hover { background:var(--row-hover); }
+  .nav-item:active { background:var(--row-pressed); }
+  .nav-item.open { background:var(--row-open);
+                   box-shadow:0 1px 2px rgba(60,48,36,.08), 0 0 0 1px var(--row-open-ring); }
+  .nav-item:focus-visible { box-shadow:0 0 0 2px var(--accent); }
+  .nav-icon { width:22px; height:23px; flex:none; display:flex; align-items:center; color:var(--accent); }
+  .nav-icon svg { width:22px; height:22px; }
+  .nav-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:7px; }
+  .nav-title-row { display:flex; align-items:flex-start; gap:6px; }
+  .nav-item .t { flex:1; min-width:0; font-size:14px; font-weight:600; line-height:19px;
+                 color:var(--ink); overflow-wrap:anywhere; }
+  .nav-item.done .t { font-weight:500; color:var(--muted); }
+  .nav-more { width:24px; height:24px; flex:none; margin:-3px -2px -3px 0; border:none;
+              border-radius:7px; background:none; color:var(--muted); cursor:pointer;
+              display:flex; align-items:center; justify-content:center; opacity:0; }
+  .nav-more svg.fa-icon { width:14px; height:14px; }
+  .nav-item:hover .nav-more, .nav-item:focus-within .nav-more, .nav-more.on { opacity:1; }
+  .nav-more:hover { background:var(--more-hover); }
+  .nav-more.on { background:var(--more-active); box-shadow:inset 0 0 0 1px var(--hair); }
+  .meter { display:flex; align-items:center; gap:10px; }
+  .bar { flex:1; height:4px; border-radius:3px; background:var(--track); position:relative;
+         overflow:hidden; }
+  .bar i { position:absolute; top:0; bottom:0; left:0; width:100%; border-radius:3px;
+           background:var(--accent); transform:translateX(-100%);
+           transition:transform .24s cubic-bezier(.25, 1, .5, 1); }
+  .meter .total { width:22px; flex:none; text-align:right; font-family:var(--mono);
+                  font-size:12px; color:var(--muted); }
+  .nav-item.done .meter .total { color:var(--faint); }
+  /* "new since review" and the unsectioned files lead the list, set apart from the sections */
+  .nav-item.lead-end { margin-bottom:22px; }
+  /* review finished: the list steps back so the footer's check leads */
+  body.all-done .nav-item:not(:hover):not(.open) { opacity:.45; }
+
+  /* the ••• menu */
+  .nav-menu { position:fixed; z-index:40; min-width:180px; padding:5px; border-radius:14px;
+              display:none; }
+  .nav-menu.open { display:block; }
+  .nav-menu button { width:100%; display:flex; align-items:center; gap:10px; padding:7px 10px;
+                     border:none; border-radius:9px; background:none; cursor:pointer;
+                     font-size:13px; font-weight:500; color:var(--ink); text-align:left; }
+  .nav-menu button:hover, .nav-menu button:focus-visible { background:var(--accent-hover); outline:none; }
+  .nav-menu button:disabled { color:var(--faint); cursor:default; background:none; }
+  .nav-menu button:disabled .fa-icon { color:var(--done); }
+  .nav-menu button .fa-icon { color:var(--muted); }
+  .nav-menu button .cnt { margin-left:auto; font-family:var(--mono); font-size:12px; color:var(--faint); }
+
+  /* the files drawer: a second glass panel beside the bar, pointing at its section */
+  #files-drawer { position:fixed; z-index:30; width:560px; display:none; flex-direction:column;
+                  padding:14px 10px 10px; }
+  #files-drawer.open { display:flex; }
+  /* both float over the diff, so their glass is denser than the bar's */
+  #files-drawer, .nav-menu {
+    background:linear-gradient(160deg, color-mix(in srgb, var(--card) 92%, transparent) 0%,
+                               color-mix(in srgb, var(--card) 82%, transparent) 100%); }
+  #files-drawer .fd-head { display:flex; align-items:center; justify-content:space-between;
+                           padding:0 8px 8px; }
+  #files-drawer .fd-close { width:24px; height:24px; border:none; border-radius:7px;
+                            background:none; color:var(--muted); cursor:pointer;
+                            display:flex; align-items:center; justify-content:center; }
+  #files-drawer .fd-close:hover { background:var(--more-hover); }
+  /* the list scrolls, so it clips: 3px of room keeps a row's focus ring whole */
+  #files-drawer .fd-list { overflow-y:auto; min-height:0; flex:1; display:flex;
+                           flex-direction:column; gap:1px; margin:0 -3px; padding:3px; }
+  /* comment rows: where (mono, quiet), then who and what was said */
+  .fd-comment { display:flex; gap:10px; padding:8px 8px; border-radius:8px; cursor:pointer;
+                align-items:flex-start; }
+  .fd-comment:hover { background:var(--accent-hover); }
+  .fd-comment:focus-visible { outline:none; box-shadow:0 0 0 2px var(--accent); }
+  .fd-comment > .fa-icon { width:13px; height:13px; margin-top:3px; color:var(--accent); }
+  .fd-comment.note > .fa-icon { color:var(--note); }
+  .fd-comment .fc-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+  .fd-comment .fc-where { font-family:var(--mono); font-size:11.5px; color:var(--faint);
+                          white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .fd-comment .fc-who { font-size:12.5px; font-weight:600; color:var(--ink); }
+  .fd-comment.note .fc-who { color:var(--note); }
+  .fd-comment .fc-who .muted { font-weight:400; }
+  .fd-comment .fc-text { font-size:13px; line-height:19px; color:var(--text);
+                         display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .fd-comment.resolved { opacity:.6; }
+  .fd-empty { padding:8px; color:var(--faint); font-size:13px; }
+  /* a comment the drawer jumped to flashes once */
+  @keyframes dc-flash { from { box-shadow:0 0 0 3px var(--accent); } to { box-shadow:0 0 0 3px transparent; } }
+  .flash { animation:dc-flash 1.2s ease-out; }
+  #files-drawer .fd-hint { padding:8px 8px 0; color:var(--faint); text-align:center; }
+  /* the pointer is the drawer's glass as it looks over the bare ground, opaque
+     so the drawer's edge can't show through, with the same edge along its
+     flanks; it reaches 1px in to cover that edge at its base */
+  #files-drawer .fd-pointer { position:absolute; left:-18px; width:19px; height:28px; overflow:visible;
+                              filter:drop-shadow(-3px 3px 5px rgba(60,48,36,.10)); }
+  #files-drawer .fd-pointer .fill { fill:color-mix(in srgb, var(--card) 88%, var(--ground)); }
+  #files-drawer .fd-pointer .edge { fill:none; stroke:var(--glass-edge); stroke-width:1; }
+  .nav-dir, .nav-file { display:flex; align-items:center; gap:8px; padding:4px 6px;
+                        border-radius:6px; font-family:var(--mono); font-size:12px; }
+  .nav-dir { color:var(--muted); }
+  .nav-dir svg.fa-icon { width:12px; height:12px; }
+  .nav-dir span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .nav-file { color:var(--text); cursor:pointer; }
+  .nav-file .ck { width:12px; flex:none; display:flex; justify-content:center; color:var(--done); }
+  .nav-file .ck svg { width:11px; height:11px; visibility:hidden; }
+  .nav-file.reviewed .ck svg { visibility:visible; }
+  .nav-file.reviewed { color:var(--faint); }
+  .nav-file .nf-name { flex:1; min-width:0; white-space:nowrap; overflow:hidden;
+                       text-overflow:ellipsis; direction:rtl; text-align:left; }
+  .nav-file:hover { background:var(--accent-hover); color:var(--accent); }
+  .nav-file:focus-visible { outline:none; box-shadow:0 0 0 2px var(--accent); }
+
+  /* the pinned review footer (the old top bar) */
+  #review-foot { flex:none; display:flex; flex-direction:column; gap:12px;
+                 padding:14px 10px 2px; border-top:1px solid var(--hair); }
+  #review-foot h1 { margin:0; font-size:15px; font-weight:700; line-height:20px;
+                    letter-spacing:-.005em; color:var(--ink);
+                    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+                    overflow:hidden; }
+  #review-foot .sub { display:flex; align-items:center; gap:6px; margin-top:4px;
+                      font-family:var(--mono); font-size:12px; color:var(--muted); min-width:0; }
+  #review-foot .sub svg.fa-icon { width:12px; height:12px; color:var(--faint); }
+  #review-foot .sub span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+  /* the chunky bar: progress, and the review's status */
+  #overall { position:relative; height:20px; border-radius:10px; overflow:hidden;
+             background:var(--track); box-shadow:inset 0 1px 2px rgba(35,33,30,.10); }
+  #overall .fill { position:absolute; top:0; bottom:0; left:0; border-radius:10px;
+                   background:linear-gradient(180deg, var(--accent-2) 0%, var(--accent) 100%);
+                   box-shadow:inset 0 1px 0 rgba(255,255,255,.18);
+                   transition:width .24s cubic-bezier(.16, 1, .3, 1); }
+  #overall .total { position:absolute; right:9px; top:2px; font-family:var(--mono);
+                    font-size:11px; line-height:16px; font-weight:500; color:var(--text);
+                    transition:opacity .2s, color .2s, right .24s cubic-bezier(.16, 1, .3, 1); }
+  /* from 80% the count rides inside the end of the fill, so it never sits on
+     the sliver of track that's left */
+  #overall.covered .total { color:var(--on-accent); right:calc((1 - var(--frac, 0)) * 100% + 9px); }
+  #overall .ck { position:absolute; inset:0; display:flex; align-items:center;
+                 justify-content:center; color:var(--on-done); opacity:0; transform:scale(.4); }
+  #overall .ck svg.fa-icon { width:13px; height:13px; }
+  #overall.on .total { opacity:0; }
+  #overall.on .ck { opacity:1; transform:none; }
+  #overall::after { content:''; position:absolute; inset:0; opacity:0; pointer-events:none;
+                    background:linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); }
+  #overall.arrived::after { animation:dc-sheen .45s .24s ease-out both; }
+  #overall.arrived .ck { animation:dc-pop .32s .42s cubic-bezier(.34, 1.56, .64, 1) both; }
+  @keyframes dc-sheen { from { opacity:1; transform:translateX(-100%); }
+                        to { opacity:1; transform:translateX(100%); } }
+  @keyframes dc-pop { from { opacity:0; transform:scale(.4); } to { opacity:1; transform:none; } }
+  #review-foot .actions { display:flex; align-items:center; gap:6px; min-height:24px; }
+  .pr-link { display:flex; align-items:center; gap:5px; padding:3px 6px; margin-left:-6px;
+             border-radius:7px; font-size:12px; font-weight:600; color:var(--accent);
+             text-decoration:none; white-space:nowrap; }
+  .pr-link svg.fa-icon { width:11px; height:11px; }
+  .pr-link:hover { background:var(--accent-hover); text-decoration:underline; }
+  .pr-link:focus-visible { outline:none; box-shadow:0 0 0 2px var(--accent); }
+  #foot-more { opacity:1; margin:0 -4px 0 0; }
+  .menu-label { display:block; padding:6px 10px 6px; }
+  .theme-seg { display:flex; gap:2px; margin:2px 4px 4px; padding:2px; border-radius:999px;
+               background:var(--more-hover); }
+  .theme-seg button { flex:1; justify-content:center; padding:5px 10px; border-radius:999px;
+                      font-size:12px; color:var(--muted); }
+  .theme-seg button:hover { background:none; color:var(--ink); }
+  .theme-seg button.on { background:var(--card-2); color:var(--ink);
+                         box-shadow:0 1px 2px rgba(60,48,36,.12); }
+  #kbd-btn { margin-left:auto; width:28px; height:24px; border:none; border-radius:7px;
+             background:none; color:var(--muted); cursor:pointer; display:flex;
+             align-items:center; justify-content:center; }
+  #kbd-btn svg.fa-icon { width:16px; height:16px; }
+  #kbd-btn:hover { background:var(--more-hover); }
+  #kbd-btn:focus-visible { outline:none; box-shadow:0 0 0 2px var(--accent); }
+
+  /* ===== Main body: diffs take the whole column; prose keeps a reading width ===== */
+  #content { flex:1; min-width:0; overflow-y:auto; padding:56px 64px 160px;
+             scroll-padding-top:24px; --measure:680px; }
+  .sec { margin-bottom:160px; }
+  .sec:last-child { margin-bottom:0; }
+  /* a folded section is a line in the table of contents, not a new chapter */
+  .sec.collapsed { margin-bottom:96px; }
+  .sec-head { display:flex; flex-direction:column; gap:12px; padding:0 4px; position:relative; }
+  .sec-meta { display:flex; align-items:center; gap:8px; font-family:var(--mono); font-size:12px;
+              letter-spacing:.02em; color:var(--faint); }
+  .sec-meta svg { width:20px; height:20px; flex:none; }
+  .pentagon.unrated path { fill:var(--difficulty-empty); stroke:var(--difficulty-empty);
+                           animation:pent-lap 6s linear infinite; }
+  @keyframes pent-lap {
+    0%, 100% { fill:var(--difficulty-empty); stroke:var(--difficulty-empty); }
+    6%, 20%  { fill:var(--difficulty); stroke:var(--difficulty); }
+    34%      { fill:var(--difficulty-empty); stroke:var(--difficulty-empty); } }
+  .sec-meta .fa-icon { color:var(--accent); }
+  .sec-head h2 { margin:0; font-size:30px; line-height:36px; font-weight:600;
+                 letter-spacing:-.02em; color:var(--ink); overflow-wrap:anywhere; }
+  .sec-head .summary, .sec-body > .summary { margin:0; max-width:var(--measure); font-size:16.5px;
+                 line-height:27px; color:var(--text); }
+  .sec-meta .comment-badge { cursor:pointer; letter-spacing:0; }
+  .sec-meta .comment-badge:hover { background:var(--accent-current); }
+  .comment-badge.all-resolved { opacity:.55; }
+  .comment-badge.all-resolved:hover { opacity:1; }
+  .sec-body { display:flex; flex-direction:column; gap:48px; padding-top:40px; }
+  .sec-body:empty { display:none; }
+  .sec-end { display:flex; align-items:center; gap:12px; padding:32px 11px 0 4px; }
+  /* the divider is the section's coverage once it's marked: teal for the hunks
+     that are checked, dashed amber for any that aren't, the count where it ends */
+  .sec-rule { flex:1; min-width:0; display:flex; align-items:center; }
+  .sec-rule .got { flex:1 1 0; height:1px; background:var(--hair); }
+  .sec-rule .gap { flex:0 1 0; height:0; }
+  .sec-count { display:none; flex:none; font-family:var(--mono); font-size:12px; color:var(--drift); }
+  .sec.gaps .sec-rule .got { height:2px; border-radius:2px; background:var(--accent); }
+  .sec.gaps .sec-rule .gap { border-top:2px dashed color-mix(in srgb, var(--drift) 55%, transparent); }
+  .sec.gaps .sec-count { display:block; }
+  .collapsed > .sec-body, .collapsed > .file-body, .collapsed > .hunk-body,
+  .collapsed > .delta-body, .collapsed > .delta-bar, .collapsed > .md-body { display:none; }
+  .sec.collapsed > .sec-end { padding-top:24px; }
+
+  /* ===== Expand / review capsule ===== */
+  .capsule { display:inline-flex; align-items:stretch; flex:none; height:26px;
+             border-radius:999px; overflow:hidden; background:var(--cap-bg);
+             border:1px solid var(--cap-border);
+             box-shadow:0 1px 0 var(--cap-highlight) inset, 0 1px 2px rgba(60,48,36,.06); }
+  .capsule button { border:none; background:none; padding:0; cursor:pointer; color:var(--muted);
+                    display:flex; align-items:center; justify-content:center; gap:7px; }
+  .capsule .cap-toggle { width:32px; border-right:1px solid var(--cap-border); }
+  .capsule .cap-toggle svg.fa-icon { width:10px; height:10px; transition:transform .2s ease; }
+  .collapsed > .file-head .cap-toggle svg, .collapsed > .hunk-head .cap-toggle svg,
+  .collapsed > .sec-end .cap-toggle svg { transform:rotate(180deg); }
+  .capsule button.mark { width:32px; color:var(--faint); }
+  /* one size everywhere: the section's capsule only adds its label */
+  .capsule.lg button.mark { width:auto; padding:0 12px 0 11px; font-size:12.5px; font-weight:500;
+                            color:var(--text); }
+  .capsule button.mark svg.fa-icon { width:11px; height:11px; }
+  /* optical correction: on the open ground a file's capsule reads smaller than
+     the same capsule inside a card, so it gets 2px back */
+  .file-head .capsule { height:28px; margin-right:-2px; }  /* its halves are 2px wider: -2px puts its divider over the hunks' */
+  .file-head .capsule .cap-toggle, .file-head .capsule button.mark { width:34px; }
+  /* the section's capsule sits on the open ground too, so it matches the file's */
+  .sec-end .capsule { height:28px; margin-right:-2px; }
+  .sec-end .capsule .cap-toggle { width:34px; }
+  .capsule button:hover { background:var(--more-hover); }
+  /* keyboard focus rings the whole capsule (outside the pill, so its rounded,
+     clipped edge can't cut the ring off); the focused half gets a fill */
+  #content .capsule button:focus-visible { outline:none; background:var(--more-hover); }
+  #content .capsule button.mark.on:focus-visible { background:color-mix(in srgb, var(--done) 88%, #000); }
+  .capsule:has(button:focus-visible) { overflow:visible;
+    box-shadow:0 0 0 2px var(--ground), 0 0 0 4px var(--accent); }
+  .capsule:has(button.mark.on) { border-color:var(--done); }
+  .capsule button.mark.on { background:var(--done); color:var(--on-done); }
+  .capsule button.mark.on:hover { background:color-mix(in srgb, var(--done) 88%, #000); }
+  .capsule .mark .when-on { display:none; }
+  .capsule .mark.on .when-on { display:inline; }
+  .capsule .mark.on .when-off { display:none; }
+
+  /* ===== Files and hunks ===== */
+  .file { display:flex; flex-direction:column; gap:10px; position:relative; }
+  /* right padding lines its capsule up with the hunk capsules in the card below
+     (card border 1px + hunk-head padding 10px) */
+  .file-head { display:flex; align-items:center; gap:8px; padding:0 11px 0 4px; cursor:pointer;
+               min-height:26px; position:relative; }
+  .file-head .file-path { font-size:13px; line-height:18px; color:var(--ink); font-weight:500;
+                          min-width:0; overflow-wrap:anywhere; }
+  .file-path .dir { color:var(--faint); font-weight:400; }
+  .file-head .spacer { flex:1; }
+  .file-head .hunks { font-family:var(--mono); font-size:12px; color:var(--faint); white-space:nowrap; }
+  .file.reviewed.collapsed > .file-head .file-path { opacity:.7; }
+  .file.gone > .file-head { cursor:default; }
+  /* a header that folds on click says so on hover: a soft wash behind it, and
+     its capsule's chevron lights up */
+  .file-head::before { content:''; position:absolute; inset:-5px -8px; z-index:-1;
+                       border-radius:10px; transition:background-color .12s; }
+  .file:not(.gone) > .file-head:hover::before { background:var(--more-hover); }
+  .file-head:hover .cap-toggle, .hunk-head:hover .cap-toggle { background:var(--more-hover); color:var(--ink); }
+  .file { isolation:isolate; }
+  .file.gone .file-path { opacity:.55; text-decoration:line-through; }
+  .file-body, .delta-body, .md-body, .hunk.standalone {
+    border-radius:14px; background:var(--card); border:1px solid var(--hair-2);
+    box-shadow:var(--card-shadow); }
+  .file-body > :first-child, .delta-body > :first-child { border-top-left-radius:13px; border-top-right-radius:13px; }
+  .file-body > :last-child, .delta-body > :last-child { border-bottom-left-radius:13px; border-bottom-right-radius:13px; }
+  .hunk { position:relative; border-top:1px solid var(--hair-2); }
+  .hunk:first-child { border-top:none; }
+  .hunk:first-child > .hunk-head { border-radius:13px 13px 0 0; }
+  .hunk:last-child > .hunk-body { border-radius:0 0 13px 13px; }
+  .hunk.standalone { border-top:1px solid var(--hair-2); }
+  .hunk-head { display:flex; align-items:center; gap:10px; padding:8px 10px 8px 16px;
+               background:var(--card-head); border-bottom:1px solid var(--hair-2); cursor:pointer; }
+  .hunk.collapsed > .hunk-head { border-bottom:none; }
+  .hunk:not(.delta-hunk) > .hunk-head:hover { background:color-mix(in srgb, var(--accent) 6%, var(--card)); }
+  .hunk-head .hunk-header { font-size:11.5px; line-height:22px; color:var(--faint); flex:1;
+                            min-width:0; overflow-wrap:anywhere; }
+  .hunk-head .file-path { font-size:13px; color:var(--ink); flex:none; }
+  .hunk-body { overflow-x:auto; overflow-y:hidden; padding:6px 0; }
+  .binary-note, .empty { padding:18px 20px; color:var(--faint); font-size:13.5px; }
+  button.copy, a.gh-file-link { flex:none; width:24px; height:24px; border:none; border-radius:7px;
+              background:none; color:var(--faint); cursor:pointer; display:flex;
+              align-items:center; justify-content:center; padding:0; }
+  button.copy svg.fa-icon, a.gh-file-link svg.fa-icon { width:12px; height:12px; }
+  button.copy:hover, a.gh-file-link:hover { background:var(--more-hover); color:var(--accent); }
+  /* pills: uppercase mono, tinted by meaning */
+  .stale, .wip, .tag { flex:none; display:inline-flex; align-items:center; gap:5px;
+                       padding:2px 8px; border-radius:999px; white-space:nowrap; }
+  .stale svg.fa-icon, .wip svg.fa-icon, .tag svg.fa-icon { width:11px; height:11px; }
+  .stale, .wip, .tag.drift { color:var(--drift); background:var(--drift-tint); }
+  .tag.added { color:var(--add-sign); background:var(--add-bg); }
+  .tag.deleted { color:var(--del-sign); background:var(--del-bg); }
+  .tag.plain { color:var(--muted); background:var(--more-hover); }
+  .comment-badge { display:inline-flex; align-items:center; gap:5px; flex:none; padding:2px 8px;
+                   border-radius:999px; color:var(--accent); background:var(--accent-hover);
+                   font-family:var(--mono); font-size:11px; line-height:16px;
+                   box-sizing:border-box; height:20px; }
+  .comment-badge svg.fa-icon { width:11px; height:11px; }
+
+  /* changed since review */
+  .delta-bar { display:flex; align-items:center; gap:10px; padding:8px 10px 8px 16px;
+               background:var(--drift-tint); color:var(--drift); font-size:13px;
+               border-radius:14px 14px 0 0; border:1px solid var(--hair-2); border-bottom:none; }
+  /* in delta mode the bar is the top of the delta card: no .file gap, square seam */
+  .file.delta-mode > .delta-bar + .delta-body { margin-top:-10px; border-top-left-radius:0; border-top-right-radius:0; }
+  .file.delta-mode > .delta-bar + .delta-body > :first-child { border-top-left-radius:0; border-top-right-radius:0; }
+  .delta-bar > span { flex:1; }
+  button.delta-toggle { display:flex; align-items:center; gap:6px; padding:4px 10px;
+                        border-radius:999px; border:1px solid color-mix(in srgb, var(--drift) 30%, transparent);
+                        background:var(--cap-bg); color:var(--drift); font-size:12px;
+                        font-weight:500; cursor:pointer; white-space:nowrap; }
+  button.delta-toggle svg.fa-icon { width:12px; height:12px; }
+  button.delta-toggle:hover { border-color:var(--drift); }
+  .file.delta-mode > .file-body { display:none; }
+  .file:not(.delta-mode) > .delta-body { display:none; }
+  .file:not(.delta-mode) > .delta-bar { border-radius:14px; border-bottom:1px solid var(--hair-2); }
+  .delta-hunk { border-top:1px solid var(--hair-2); }
+  .delta-hunk:first-child { border-top:none; }
+  .delta-hunk .hunk-head { cursor:default; }
+  .delta-hunk .hunk-body { overflow-x:auto; }
+
+  /* Markdown: Rendered | Code */
+  .view-toggle { display:inline-flex; flex:none; height:26px; padding:2px; border-radius:999px;
+                 background:var(--more-hover); }
+  .view-toggle button { display:flex; align-items:center; gap:6px; border:none; padding:0 10px;
+                        border-radius:999px; background:none; color:var(--muted); cursor:pointer;
+                        font-size:12px; font-weight:500; }
+  .view-toggle button svg.fa-icon { width:11px; height:11px; }
+  .view-toggle button.on { background:var(--card-2); color:var(--ink);
+                           box-shadow:0 1px 2px rgba(60,48,36,.10); }
+  .file.md-rendered > .file-body, .file.md-rendered > .delta-bar,
+  .file.md-rendered > .delta-body, .file:not(.md-rendered) > .md-body { display:none; }
+  .md-body { padding:20px 24px; font-size:15px; line-height:24px; color:var(--text); overflow-x:auto; }
+  .md-body :is(h1,h2,h3,h4,h5,h6) { margin:20px 0 10px; color:var(--ink); line-height:1.3; }
+  .md-body :is(h1,h2) { padding-bottom:.3em; border-bottom:1px solid var(--hair); }
+  .md-body > :first-child { margin-top:0; }
+  .md-body code { background:var(--more-hover); padding:1px 4px; border-radius:4px; }
+  .md-body a { color:var(--accent); }
+  .md-body .contains-task-list { list-style:none; padding-left:4px; }
+  .md-body ins.vdd-added { background:var(--emph-add); text-decoration:none; }
+  .md-body del.vdd-removed { background:var(--emph-del); color:var(--del-sign); }
+  .md-body ins.vdd-modified { background:var(--drift-tint); text-decoration:none; }
+  .md-body .vdd-added:not(ins) { background:var(--add-bg); box-shadow:-6px 0 0 var(--add-bg), -9px 0 0 var(--add-sign); }
+  .md-body .vdd-removed:not(del) { background:var(--del-bg); text-decoration:line-through;
+                                   box-shadow:-6px 0 0 var(--del-bg), -9px 0 0 var(--del-sign); }
+  .md-body .vdd-modified:not(ins) { box-shadow:-6px 0 0 var(--card), -9px 0 0 var(--drift); }
+  .md-body table { border-collapse:collapse; }
+  .md-body th, .md-body td { border:1px solid var(--hair); padding:4px 10px; }
+
+  /* section diagram */
+  .section-diagram { border-radius:14px; background:var(--card); border:1px solid var(--hair-2);
+                     box-shadow:0 1px 2px rgba(60,48,36,.05); overflow:hidden; }
+  .section-diagram > summary { display:flex; align-items:center; gap:8px; padding:9px 14px;
+                     cursor:pointer; list-style:none; font-size:13px; font-weight:500;
+                     color:var(--text); user-select:none; }
+  .section-diagram > summary::-webkit-details-marker { display:none; }
+  .section-diagram > summary .fa-diagram { color:var(--accent); }
+  .section-diagram > summary .fa-chevron { margin-left:auto; width:10px; height:10px;
+                     color:var(--muted); transform:rotate(180deg); transition:transform .2s; }
+  .section-diagram[open] > summary { border-bottom:1px solid var(--hair-2); }
+  .section-diagram[open] > summary .fa-chevron { transform:none; }
+  /* diagrams are drawn in the light palette, so they always sit on a light
+     plate: in dark mode that's an inset light panel inside the dark card */
+  .diagram-body { overflow:auto; max-height:65vh; padding:16px 20px; background:#FDFCFA; color:#23211E; }
+  :root[data-theme="dark"] .diagram-body { margin:10px; border-radius:10px; padding:14px 18px; }
+  .section-diagram svg:not(.fa-icon) { display:block; margin:0 auto; width:100% !important;
+                     max-width:960px !important; min-width:600px !important; height:auto !important; }
+
+  /* hidden context between hunks */
+  .context-lines table.diff { width:100%; }
+  .context-lines { background:var(--accent-hover); overflow-x:auto; }
+  /* a gap at either end of the card takes the card's rounded corner (see
+     .file-body > :last-child); clip its tinted rows to it */
+  .file-body > .context-gap:first-child, .file-body > .context-gap:last-child { overflow:clip; }
+  .context-lines tr { opacity:.8; }
+  .context-bar { display:flex; align-items:center; gap:10px; padding:6px 16px; cursor:pointer;
+                 font-family:var(--mono); font-size:11.5px; color:var(--accent);
+                 background:var(--accent-hover); user-select:none;
+                 border-top:1px solid color-mix(in srgb, var(--accent) 12%, transparent);
+                 border-bottom:1px solid color-mix(in srgb, var(--accent) 12%, transparent); }
+  .context-gap:first-child .context-bar { border-top:none; }
+  .context-gap:last-child .context-bar { border-bottom:none; }
+  .context-gap + .hunk { border-top:none; }
+  .context-bar:hover { background:var(--accent-current); }
+  .context-icon { display:inline-flex; }
+  .context-icon svg.fa-icon { width:12px; height:12px; }
+
+  /* ===== New since review ===== */
+  .sec.since > .sec-body { gap:96px; padding-top:56px; }
+  .since-group { display:flex; flex-direction:column; gap:16px; }
+  .since-group > .file + .file { margin-top:12px; }
+  .since-head { display:flex; align-items:center; gap:10px; padding:0 4px; }
+  .since-head > .fa-commit { width:17px; height:15px; color:var(--accent); }
+  .sha-pill { flex:none; display:inline-flex; align-items:center; gap:2px; height:24px;
+              padding:0 2px 0 9px; border-radius:999px; background:var(--more-hover); }
+  .sha-pill .sha { font-size:12px; color:var(--ink); }
+  .since-head .since-title .quiet { color:var(--faint); font-weight:500; }
+  .since-head .since-title { flex:1; min-width:0; font-size:16px; line-height:22px; font-weight:600;
+                             color:var(--ink); overflow-wrap:anywhere; }
+  .since-group > .summary { margin:0; padding:0 4px; max-width:var(--measure); font-size:14px;
+                            line-height:21px; color:var(--muted); }
+  button.commit-diff { flex:none; display:inline-flex; align-items:center; gap:7px;
+                       padding:5px 12px 5px 10px; border-radius:999px; cursor:pointer;
+                       border:1px solid var(--cap-border); background:var(--cap-bg);
+                       font-size:12.5px; font-weight:500; color:var(--text); white-space:nowrap; }
+  button.commit-diff svg.fa-icon { width:12px; height:12px; }
+  button.commit-diff:hover { border-color:var(--accent); }
+  button.commit-diff.on { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+  .commit-pane { border-radius:14px; background:var(--card); border:1px solid var(--hair-2);
+                 box-shadow:var(--card-shadow); overflow:hidden; }
+  .commit-pane[hidden] { display:none; }
+  .commit-pane::before { content:'Whole commit'; display:block; padding:9px 16px;
+                         font-family:var(--mono); font-size:11px; letter-spacing:.04em;
+                         text-transform:uppercase; color:var(--accent);
+                         background:var(--accent-hover); border-bottom:1px solid var(--hair-2); }
+  .commit-pane .file { gap:0; }
+  .commit-pane .file + .file { border-top:1px solid var(--hair-2); }
+  .commit-pane .file-head { padding:10px 16px 0; min-height:0; cursor:default; }
+  .commit-pane .file-body { border:none; box-shadow:none; background:none; border-radius:0; }
+  .count-pill { font-variant-numeric:tabular-nums; }
+
+  /* ===== Comments and notes ===== */
   .diff .comment-row td { padding:0; }
-  /* comment payload lives in the code column: let it wrap (overrides code's
-     white-space:pre) and give it a little breathing room from the gutter */
-  .diff .comment-row td.comment-cell { white-space:normal; padding:6px 0 8px 0; }
+  .diff .comment-row td.comment-cell { white-space:normal; padding:10px 16px 12px 0;
+                                     font-family:var(--sans); font-size:14px; line-height:21px; color:var(--text); }
+  .diff .comment-row .comment-body code { font-family:var(--mono); }
   .diff .comment-row td.ln { cursor:default; }
-  /* Keep the comment/composer to the VISIBLE width, not the full width of a wide
-     horizontally-scrolling diff. --scrollport-w is the hunk-body's own visible
-     inline size (measured per hunk in markCommentable) rather than the scrolled-
-     out table width; sticky left:0 keeps it in view when the diff is scrolled
-     sideways. --code-indent shifts the payload right to line up with the code's
-     first character; that plus a small right gap is subtracted from the width so
-     it doesn't butt up against the file border. */
+  .diff .comment-row { background:var(--card-head); }
   .diff .comment-row td.comment-cell > * {
     position:sticky; left:0; box-sizing:border-box;
     margin-left:var(--code-indent, 0px);
-    width:calc(var(--scrollport-w, 100%) - var(--code-indent, 0px) - 10px); }
-  .nav-item { display:block; padding:8px 10px; border-radius:6px; cursor:pointer;
-              margin-bottom:4px; }
-  .nav-item:hover { background:var(--bg); }
-  .nav-item:active { background:color-mix(in srgb, var(--bg) 85%, var(--text) 6%); }
-  .nav-item:focus-visible, .nav-file:focus-visible {
-    outline:2px solid var(--accent); outline-offset:-2px; }
-  .nav-item .t { font-weight:600; font-size:13px; }
-  .nav-item.done .t { color:var(--done); }
-  svg.fa-icon { width:16px; height:16px; fill:currentColor; vertical-align:-3px; }
-  svg.fa-check { margin-left:4px; }
-  /* pinned to the first line, so a title that wraps keeps its check beside it */
-  .nav-item .nav-title-row svg.fa-check { display:none; flex:none; margin:2px 0 0;
-                                          width:14px; height:14px; }
-  .nav-item.done .nav-title-row svg.fa-check { display:block; color:var(--done); }
-  .nav-item .meta { display:flex; justify-content:space-between; color:var(--muted);
-                    font-size:12px; margin-top:2px; }
-  .nav-title-row { display:flex; align-items:flex-start; gap:4px; }
-  .nav-title-row .t { flex:1; min-width:0; }
-  .nav-files { display:none; margin:6px -4px 0 0; border-left:1px solid var(--border);
-               padding-left:6px; }
-  .nav-item.files-open .nav-files { display:block; }
-  .nav-file { display:flex; align-items:center; gap:6px; font-size:11px;
-              color:var(--muted); padding:2px 4px; cursor:pointer; border-radius:4px; }
-  /* left-side ellipsis keeps the filename (tail) visible; full path in title */
-  .nav-file .nf-name { flex:1; min-width:0; white-space:nowrap; overflow:hidden;
-                       text-overflow:ellipsis; direction:rtl; text-align:left;
-                       font-family:'Cousine',ui-monospace,SFMono-Regular,Menlo,monospace; }
-  .nav-file:hover { color:var(--accent); background:var(--bg); }
-  .nav-file svg.fa-check { display:none; flex:none; margin:0; width:12px; height:12px;
-                           color:var(--done); }
-  .nav-file.reviewed svg.fa-check { display:block; }
-  .nav-dir { display:flex; align-items:center; gap:6px; font-size:11px; color:var(--muted);
-             padding:2px 4px; white-space:nowrap; overflow:hidden; }
-  .nav-dir svg { width:12px; height:12px; flex:none; opacity:.7; }
-  .nav-dir span { overflow:hidden; text-overflow:ellipsis; }
-  .dots { color:var(--difficulty); letter-spacing:3px; }
-  .bar { height:4px; background:var(--border); border-radius:2px; margin-top:6px;
-         overflow:hidden; }
-  .bar i { display:block; height:100%; background:var(--done);
-           transform:scaleX(0); transform-origin:left;
-           transition:transform .2s cubic-bezier(.25, 1, .5, 1); }
-  @media (prefers-reduced-motion: reduce) { .bar i { transition:none; } }
-
-  /* ---- finishing something: quiet, under a second, never on page load ----
-     A section or the new-commits list whose last hunk you just covered gets
-     one pass of light across its bar; the pill flips to green. Fully Reviewed
-     pops its check in and lets a wash of green fade from its cell. */
-  .bar { position:relative; }
-  .bar.sheen::after { content:''; position:absolute; inset:0;
-    background:linear-gradient(90deg, transparent, color-mix(in srgb, var(--panel) 75%, transparent), transparent);
-    animation:dc-sheen .8s cubic-bezier(.25, 1, .5, 1) both; }
-  @keyframes dc-sheen { from { transform:translateX(-100%); } to { transform:translateX(100%); } }
-  .count-pill { transition:background-color .3s ease-out; }
-  .count-pill.cleared { background:var(--done); }
-  .count-pill.pop { animation:dc-pop .35s cubic-bezier(.25, 1, .5, 1); }
-  @keyframes dc-pop { from { transform:scale(.7); } to { transform:scale(1); } }
-  #fully-reviewed.arrived .fr-check svg { animation:dc-arrive .45s .15s cubic-bezier(.25, 1, .5, 1) both; }
-  @keyframes dc-arrive { from { transform:scale(.4) rotate(-12deg); opacity:0; }
-                         to { transform:none; opacity:1; } }
-  /* the wash fills the whole cell, divider to divider: the badge takes the
-     row's gap after it as its own right padding */
-  #fully-reviewed { padding-right:var(--tb-gap); margin-right:calc(-1 * var(--tb-gap)); }
-  #fully-reviewed.arrived { animation:dc-wash 1.6s ease-out; }
-  @keyframes dc-wash { from { background-color:var(--done-bg); } to { background-color:transparent; } }
-  @media (prefers-reduced-motion: reduce) {
-    .bar.sheen::after, .count-pill.pop, #fully-reviewed.arrived,
-    #fully-reviewed.arrived .fr-check svg { animation:none; }
-    .count-pill { transition:none; }
-  }
-
-  /* ---- content ---- */
-  #content { flex:1; min-width:0; overflow-y:auto; padding:0 24px; }
-  /* top spacer scrolls away so sticky headers pin flush under the top bar
-     (vertical padding on the scroll container would leave a bleed gap) */
-  #content::before { content:''; display:block; height:20px; }
-  .muted { color:var(--muted); font-size:12px; }
-  /* review toggle: a full-height sectioned cell on the right of each header —
-     divider + checkmark only, echoing the top-bar "In Review" treatment.
-     Negative margins let it span the header's full height past its padding. */
-  /* fixed-width cell (height still stretches to span the header, so the left
-     divider runs full-height); translucent divider so it reads correctly on
-     every header background — white, gray, blue, green, yellow. */
-  button.mark { align-self:stretch; flex:none; width:40px; display:flex;
-                align-items:center; justify-content:center; padding:0; border:none;
-                border-left:1px solid color-mix(in srgb, var(--text) 14%, transparent);
-                background:none;
-                cursor:pointer; color:var(--muted); opacity:.4; }
-  button.mark svg { margin:0; width:18px; height:18px; }
-  /* dimmed at rest; a focused one would dim its focus ring too */
-  button.mark:hover, button.mark:focus-visible { color:var(--accent); opacity:1; }
-  button.mark.on { color:var(--done); opacity:1; }
-  /* section cell is wider than the 40px file/hunk cells (which must match each
-     other since they stack); the section header stands alone above them. */
-  .sec-head  > button.mark { width:48px; margin:-12px -16px -12px 0; }
-  .file-head > button.mark { margin:-8px -12px -8px 0; }
-  .hunk-head > button.mark { margin:-8px -12px -8px 0; }
-  button.copy { flex:none; border:none; background:none; padding:2px 4px; cursor:pointer;
-                color:var(--muted); }
-  button.copy:hover { color:var(--accent); }
-  a.gh-file-link { flex:none; padding:2px 4px; color:var(--muted); }
-  a.gh-file-link:hover { color:var(--accent); }
-  button.copy svg { margin:0; }
-
-  .sec { background:var(--panel); border:1px solid var(--border);
-         border-radius:8px 8px 0 0;  /* square bottom: sticky headers stack cleanly */
-         box-shadow:0 2px 6px color-mix(in srgb, var(--text) 12%, transparent);
-         margin-bottom:20px; }
-  /* emphasis via outline (not a thicker border) so toggling reviewed can't
-     shift layout by a pixel; border stays 1px, just recolored. */
-  .sec.reviewed { border-color:var(--done-soft); outline:1px solid var(--done-soft); }
-  .sec-head { display:flex; align-items:center; gap:12px; padding:12px 16px;
-              cursor:pointer; border-bottom:1px solid var(--border);
-              position:sticky; top:0; z-index:3; background:var(--panel);
-              border-radius:8px 8px 0 0; }
-  .sec.collapsed > .sec-head { border-bottom:none; border-radius:8px; }
-  .sec-head h2 { font-size:16px; margin:0; flex:1; min-width:0; }
-  .sec.reviewed > .sec-head h2 { color:var(--done); }
-  .sec-body { padding:12px 16px; }
-  .sec .summary { margin:0 0 12px; color:var(--muted); }
-  /* ---- section diagram (drawn by Claude with the diagram-design skill) ---- */
-  .section-diagram { margin:0 0 14px; border:1px solid var(--border); border-radius:6px;
-                     background:var(--panel); }
-  .section-diagram > summary { cursor:pointer; padding:6px 10px; color:var(--muted);
-                               font-size:12px; user-select:none; }
-  .section-diagram > summary:hover { color:var(--fg); }
-  .section-diagram > summary span { margin-left:5px; }
-  .diagram-body { overflow:auto; max-height:65vh; padding:8px 10px; }
-  /* Scale DOWN to fit a narrow panel (orientation you have to scroll sideways
-     for isn't orientation), but never scale UP past the width the diagram was
-     drawn at — 960, doc-inline's viewBox per SKILL.md §3.5. Upscaling vector
-     art just yields oversized text and a diagram that eats a wide monitor.
-     Centred in whatever width is left over. The 600 floor only bites on a
-     cramped window (panel < 600), where scrolling beats 6px labels; at every
-     normal width the diagram just fits.
-     !important because the drawer may put its own width/max-width on the <svg>
-     root, and an inline style would otherwise beat this rule — the host page
-     owns the embedded diagram's layout, not the file it was handed. */
-  .section-diagram svg { display:block; margin:0 auto;
-                         width:100% !important; max-width:960px !important;
-                         min-width:600px !important; height:auto !important; }
-  .collapsed > .sec-body, .collapsed > .file-body, .collapsed > .hunk-body { display:none; }
-
-  .file { border:1px solid var(--border); border-radius:6px; margin-bottom:12px;
-          overflow:clip; background:var(--panel); }
-  .file.gone { opacity:.55; }
-  .file.gone > .file-head { cursor:default; border-bottom:none; }
-  .file.reviewed { border-color:var(--done-soft); outline:1px solid var(--done-soft); }
-  /* nested headers park below the section header; --sec-h is its measured
-     height (set per section at runtime), so a font/padding/title change
-     can't desync the offset. Fallback covers the pre-measure first paint. */
-  .file-head { display:flex; align-items:center; gap:10px; padding:8px 12px;
-               background:var(--bg); cursor:pointer;
-               border-bottom:1px solid var(--border);
-               position:sticky; top:var(--sec-h,52px); z-index:2; }
-  .file.collapsed > .file-head { border-bottom:none; }
-  .file-head .file-path { font-weight:600; min-width:0; overflow-wrap:anywhere; }
-  .file-head button.copy { margin-right:auto; }
-  .file.reviewed > .file-head .file-path { color:var(--done); }
-
-  .hunk { border-top:1px solid var(--border); }
-  .hunk:first-child { border-top:none; }
-  .hunk.standalone { border:1px solid var(--border); border-radius:6px;
-                     margin-bottom:12px; overflow:clip; }
-  .hunk.standalone.reviewed { border-color:var(--done-soft); outline:1px solid var(--done-soft); }
-  .hunk.standalone > .hunk-head { position:sticky; top:var(--sec-h,52px); z-index:2; }
-  .hunk-head { display:flex; align-items:center; gap:10px; padding:8px 12px;
-               background:var(--hunk-bg); cursor:pointer; }
-  .hunk.reviewed > .hunk-head { background:var(--done-bg); }
-  .sec-head:hover { background:color-mix(in srgb, var(--panel) 70%, var(--bg)); }
-  .file-head:hover { background:color-mix(in srgb, var(--bg) 88%, var(--border)); }
-  .hunk-head:hover { background:color-mix(in srgb, var(--hunk-bg) 80%, var(--accent-bg)); }
-  .hunk.reviewed > .hunk-head:hover { background:color-mix(in srgb, var(--done-bg) 80%, var(--done-soft)); }
-  .hunk-head .hunk-header { color:var(--muted); flex:1; min-width:0;
-                            overflow-wrap:anywhere; }
-  .hunk-head .file-path { flex:none; }
-  /* overflow-y:hidden: the "+" hover affordance is taller than a diff row, so on
-     the first/last row it overhangs the body edge — without this that 2px of
-     overhang makes the body vertically scrollable. Horizontal scroll (wide
-     diffs) is unaffected. */
-  .hunk-body { overflow-x:auto; overflow-y:hidden; }
-  .binary-note, .empty { padding:8px 12px; color:var(--muted); font-size:12px; }
-  /* ---- New since review: commit groups inside one section ---- */
-  .since-group { margin-bottom:40px; }
-  .since-group:last-child { margin-bottom:0; }
-  .since-head { display:flex; align-items:center; gap:10px; margin:0 0 8px;
-                padding-bottom:6px; border-bottom:1px dashed var(--border); }
-  .sha-pill { flex:none; display:inline-flex; align-items:center; gap:2px;
-              padding:1px 4px 1px 10px; border:1px solid var(--border); border-radius:999px;
-              background:transparent; }
-  .sha-pill .sha { font-size:12px; color:var(--muted); }
-  .sha-pill button.copy { display:flex; padding:2px 4px; }
-  .sha-pill button.copy svg { width:13px; height:13px; }
-  .since-head .since-title { flex:1; min-width:0; font-weight:600; overflow-wrap:anywhere; }
-  .since-group > .summary { margin:-2px 0 10px; }
-  button.commit-diff { flex:none; border:1px solid var(--border); background:var(--panel);
-                       border-radius:6px; padding:3px 8px; font-size:11px; cursor:pointer;
-                       color:var(--muted); white-space:nowrap; }
-  button.commit-diff { display:inline-flex; align-items:center; gap:5px; }
-  button.commit-diff svg { width:13px; height:13px; flex:none; }
-  button.commit-diff:hover, button.commit-diff.on { border-color:var(--accent); color:var(--accent); }
-  button.commit-diff:active, button.delta-toggle:active, button.refresh:active {
-    background:color-mix(in srgb, var(--panel) 85%, var(--border)); }
-  /* the commit's own diff: read-only, so it reads as reference, not a review item */
-  .commit-pane { margin:0 0 12px; padding:10px; border-radius:6px;
-                 background:var(--bg); border:1px dashed var(--border); }
-  .commit-pane[hidden] { display:none; }
-  .commit-pane .file { margin-bottom:8px; }
-  .commit-pane .file-head { position:static; }
-  /* set apart from the sections: it's the first thing to read on a return visit */
-  .nav-item.since { margin-bottom:20px; }
-  /* the server's catch-all for files no section claims: not a real section */
-  .nav-item.unsectioned:not(.done) .t,
-  .sec.unsectioned:not(.reviewed) > .sec-head h2 { color:var(--muted); font-style:italic; }
-  .nav-item.since .nav-title-row { margin-bottom:6px; }
-  .count-pill { display:inline-block; min-width:2.4em; padding:1px 9px; margin-right:7px; box-sizing:border-box;
-                border-radius:999px; background:var(--accent); color:var(--on-accent);
-                font-size:12px; font-weight:600; line-height:18px; text-align:center; }
-  .sec-head h2 .count-pill { font-size:13px; line-height:20px; vertical-align:1px; }
-  .stale { flex:none; font-size:11px; color:var(--pending); background:var(--pending-bg);
-           border:1px solid rgba(212,167,44,.4); border-radius:999px; padding:1px 8px;
-           text-transform:uppercase; letter-spacing:.04em; }
-  .wip { flex:none; font-size:11px; color:#0550ae; background:var(--accent-bg);
-         border:1px solid rgba(9,105,218,.35); border-radius:999px; padding:1px 8px;
-         white-space:nowrap; text-transform:uppercase; letter-spacing:.04em; }
-  .reconnect-overlay { position:fixed; inset:0; background:rgba(246,248,250,.7);
-                       display:flex; align-items:center; justify-content:center;
-                       z-index:99; }
-  .reconnect-box { display:flex; align-items:center; gap:10px; background:var(--panel);
-                   border:1px solid var(--border); border-radius:8px; padding:14px 22px;
-                   font-weight:600; box-shadow:0 4px 24px color-mix(in srgb, var(--text) 15%, transparent); }
-  .reconnect-box svg { animation:spin 1s linear infinite; }
-  .delta-bar { display:flex; align-items:stretch; gap:10px; padding:8px 12px;
-               background:var(--pending-bg); border-bottom:1px solid var(--border);
-               font-size:12px; color:var(--pending); }
-  .delta-bar > span { display:flex; align-items:center; }
-  button.delta-toggle { margin:-8px -12px -8px auto; align-self:stretch; display:flex;
-                        align-items:center; gap:6px; padding:0 14px; border:none;
-                        border-left:1px solid color-mix(in srgb, var(--pending) 30%, transparent);
-                        background:none;
-                        font-size:11px; cursor:pointer; color:var(--pending);
-                        white-space:nowrap; }
-  button.delta-toggle svg { width:17px; height:17px; flex:none; }
-  button.delta-toggle:hover { color:var(--pending-strong); }
-  .file.delta-mode > .file-body { display:none; }
-  .file:not(.delta-mode) > .delta-body { display:none; }
-  .collapsed > .delta-body, .collapsed > .delta-bar { display:none; }
-  .delta-hunk { border-top:1px solid var(--border); }
-  .delta-hunk:first-child { border-top:none; }
-  .delta-hunk .hunk-body { overflow-x:auto; }
-  /* Code | Rendered switch on Markdown file headers (GitHub-style) */
-  .view-toggle { display:inline-flex; flex:none; border:1px solid var(--border);
-                 border-radius:6px; overflow:hidden; }
-  .view-toggle button { display:flex; align-items:center; border:none; padding:3px 8px;
-                        background:var(--panel); color:var(--muted); cursor:pointer; }
-  .view-toggle button + button { border-left:1px solid var(--border); }
-  .view-toggle button:hover { color:var(--accent); }
-  .view-toggle button.on { background:var(--accent); color:var(--on-accent); }
-  .file.md-rendered > .file-body, .file.md-rendered > .delta-bar,
-  .file.md-rendered > .delta-body, .file:not(.md-rendered) > .md-body,
-  .collapsed > .md-body { display:none; }
-  .md-body { padding:16px 24px; }
-  .md-body :is(h1,h2,h3,h4,h5,h6) { margin:20px 0 10px; }
-  .md-body :is(h1,h2) { padding-bottom:.3em; border-bottom:1px solid var(--border); }
-  .md-body .contains-task-list { list-style:none; padding-left:4px; }
-  /* rich diff marks from visual-dom-diff: inline text changes are ins/del,
-     whole added/removed blocks get the class on the element itself */
-  .md-body ins.vdd-added { background:var(--emph-add); text-decoration:none; }
-  .md-body del.vdd-removed { background:var(--emph-del); }
-  .md-body ins.vdd-modified { background:var(--pending-bg); text-decoration:none; }
-  /* block marks: tint spills 6px into the pane's gutter with a 3px bar outside
-     it, so neither shifts nor overlaps the content */
-  .md-body .vdd-added:not(ins) { background:var(--add-bg);
-    box-shadow:-6px 0 0 var(--add-bg), -9px 0 0 var(--done); }
-  .md-body .vdd-removed:not(del) { background:var(--del-bg); text-decoration:line-through;
-    box-shadow:-6px 0 0 var(--del-bg), -9px 0 0 var(--danger); }
-  .md-body .vdd-modified:not(ins) { box-shadow:-6px 0 0 var(--panel), -9px 0 0 var(--pending-line); }
-  .md-body table { border-collapse:collapse; }
-  .md-body th, .md-body td { border:1px solid var(--border); padding:4px 10px; }
-  .sec.conv { border-color:rgba(9,105,218,.35); outline:1px solid rgba(9,105,218,.35); }
-  .comment { display:flex; gap:10px; align-items:flex-start; padding:14px 16px;
-             font-size:13px; background:var(--panel); }
-  .comment-avatar { flex:0 0 auto; width:30px; height:30px; border-radius:50%;
-                    position:relative; overflow:hidden; display:flex;
-                    align-items:center; justify-content:center; color:var(--on-accent);
-                    font-size:12px; font-weight:600; line-height:1; user-select:none; }
-  .comment-avatar.sm { width:24px; height:24px; font-size:11px; }
-  .comment-avatar img { position:absolute; inset:0; width:100%; height:100%;
-                        object-fit:cover; }
-  .comment-main { flex:1 1 auto; min-width:0; }
-  .comment-head { display:flex; gap:7px; align-items:center; margin-bottom:4px; }
-  .comment-author { font-weight:600; }
-  .comment-meta { font-size:12px; }
+    width:calc(var(--scrollport-w, 100%) - var(--code-indent, 0px) - 16px); }
+  .thread, .comment.note, .sec-body > .comment, .file-body > .comment {
+    border-radius:12px; overflow:clip; background:var(--card-2); border:1px solid var(--hair);
+    box-shadow:0 1px 2px rgba(60,48,36,.05); }
+  .comment { display:flex; gap:12px; align-items:flex-start; padding:14px 16px; font-size:14px;
+             line-height:21px; color:var(--text); }
+  .comment.note { margin:4px 0; }
+  .comment-avatar { flex:none; width:28px; height:28px; border-radius:50%; position:relative;
+                    overflow:hidden; display:flex; align-items:center; justify-content:center;
+                    color:#fff; font-size:11px; font-weight:600; line-height:1; user-select:none; }
+  .comment-avatar.sm { width:24px; height:24px; font-size:10px; }
+  .comment-avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .comment-main { flex:1; min-width:0; }
+  .comment-head { display:flex; gap:8px; align-items:center; margin-bottom:4px; }
+  .comment-author { font-size:13.5px; font-weight:600; color:var(--ink); }
+  .comment-meta { font-size:12.5px; color:var(--faint); }
   .comment-tools { margin-left:auto; display:flex; gap:2px; align-items:center; }
-  .comment-tool { display:inline-flex; align-items:center; justify-content:center;
-                  width:24px; height:24px; padding:0; border:none; border-radius:5px;
-                  background:none; cursor:pointer; color:var(--muted); opacity:.4;
-                  text-decoration:none; }
-  .comment:hover .comment-tool:not(:disabled),
-  .comment:focus-within .comment-tool:not(:disabled) { opacity:.65; }
-  .comment-tool:not(:disabled):hover { opacity:1; color:var(--accent); background:var(--bg); }
-  .comment-tool:disabled { cursor:default; opacity:.22; }
-  .comment-tool svg.fa-icon { width:15px; height:15px; vertical-align:0; }
-  .comment-tool.act-delete { position:relative; }
-  .comment-tool.act-delete.danger { opacity:1; color:var(--danger);
-    background:color-mix(in srgb, var(--danger) 14%, transparent); }
-  /* two-click delete affordance: a step-hint floating just below the trash
-     button (above would be clipped by the thread card's overflow:clip) */
-  .del-hint { position:absolute; top:calc(100% + 6px); right:0; z-index:40;
-              display:flex; gap:7px; align-items:center; white-space:nowrap;
-              padding:4px 8px; border-radius:6px; font-size:11px; line-height:1;
-              background:var(--panel); border:1px solid var(--border);
-              box-shadow:0 4px 14px rgba(0,0,0,.16); pointer-events:none; }
-  .del-hint .step.done { color:var(--done); font-weight:600; }
-  .del-hint .step.todo { color:var(--danger); font-weight:600; }
+  .comment-tool { width:24px; height:24px; padding:0; border:none; border-radius:7px; background:none;
+                  display:inline-flex; align-items:center; justify-content:center; cursor:pointer;
+                  color:var(--faint); text-decoration:none; }
+  .comment-tool svg.fa-icon { width:11px; height:11px; vertical-align:0; }
+  .comment-tool:not(:disabled):hover { color:var(--accent); background:var(--more-hover); }
+  .comment-tool:disabled { cursor:default; opacity:.35; }
   .del-spin { display:inline-block; width:13px; height:13px; border-radius:50%;
               border:2px solid color-mix(in srgb, var(--danger) 28%, transparent);
-              border-top-color:var(--danger); animation:del-spin .6s linear infinite; }
-  @keyframes del-spin { to { transform:rotate(360deg); } }
-  svg.fa-new-file { margin-right:2px; }
+              border-top-color:var(--danger); animation:spin .6s linear infinite; }
   .comment-body { overflow-wrap:anywhere; }
+  /* rendered Markdown files reuse .comment-body; only comments keep the reading width */
+  .comment-body:not(.md-body) { max-width:var(--measure); }
   .comment-body > *:first-child { margin-top:0; }
   .comment-body > *:last-child { margin-bottom:0; }
   .comment-body p, .comment-body ul, .comment-body ol, .comment-body pre,
   .comment-body blockquote, .comment-body table { margin:0 0 8px; }
   .comment-body ul, .comment-body ol { padding-left:22px; }
-  .comment-body code { background:var(--bg); padding:1px 4px; border-radius:4px; }
-  .comment-body pre { background:var(--bg); padding:8px 10px; border-radius:6px;
-                      overflow-x:auto; }
+  .comment-body code { font-size:12.5px; background:var(--more-hover); padding:1px 4px; border-radius:4px; }
+  .comment-body pre { background:var(--more-hover); padding:8px 10px; border-radius:8px; overflow-x:auto; }
   .comment-body pre code { background:none; padding:0; }
-  .comment-body blockquote { border-left:3px solid var(--border);
-                             padding-left:10px; color:var(--muted); }
+  .comment-body blockquote { border-left:3px solid var(--hair); padding-left:10px; color:var(--muted); }
   .comment-body img { max-width:100%; }
   .comment-body a { color:var(--accent); }
-  /* conversation comments stand alone (flat list, not a thread card) */
-  .sec-body > .comment, .file-body > .comment {
-    border:1px solid var(--border); border-radius:6px; margin:0 0 8px; }
-
-  /* inline threads: a card grouping root + replies + a reply field */
-  .thread { border:1px solid var(--border); border-radius:8px; overflow:clip;
-            background:var(--panel); margin:0 8px 0 0; }
-  /* replies nest under a thread line dropped from the root avatar's center */
-  .thread-replies { margin-left:31px; border-left:2px solid var(--border); }
+  .sec-body > .comment, .file-body > .comment { margin:0; }
+  .thread-replies { margin-left:30px; border-left:2px solid var(--hair); }
   .thread-replies:empty { display:none; }
-  .thread-replies .comment.reply { padding:11px 14px; }
-  .thread-replies .comment.reply + .comment.reply {
-    border-top:1px solid color-mix(in srgb, var(--text) 8%, transparent); }
-  /* the reply field at the foot of a thread */
-  .thread-reply { display:flex; padding:10px 16px; background:var(--bg);
-                  border-top:1px solid var(--border); }
-  .thread-reply-collapsed { display:flex; gap:9px; align-items:center;
-                            flex:1 1 auto; cursor:text; }
-  .thread-reply-pill { flex:1 1 auto; padding:7px 11px; font-size:13px;
-                       color:var(--muted); background:var(--panel);
-                       border:1px solid var(--border); border-radius:6px; }
+  .thread-replies .comment.reply { padding:12px 16px; }
+  .thread-replies .comment.reply + .comment.reply { border-top:1px solid var(--hair-2); }
+  .thread-reply { display:flex; flex-direction:row; align-items:center; gap:10px; padding:10px 16px;
+                  background:var(--card-head); border-top:1px solid var(--hair-2); }
+  .thread-reply-main { display:flex; flex:1; min-width:0; }
+  .thread-reply-collapsed { display:flex; gap:9px; align-items:center; flex:1; cursor:text; }
+  .thread-reply-pill { flex:1; padding:7px 12px; font-size:13px; color:var(--faint);
+                       background:var(--card-2); border:1px solid var(--hair); border-radius:999px; }
   .thread-reply-collapsed:hover .thread-reply-pill { border-color:var(--muted); }
-  .thread-reply .compose { flex:1 1 auto; padding:0; background:none; }
-
-  /* ---- compose / reply ---- */
-  /* The "+" annotate hint lives INSIDE the line-number cell (::after), revealed
-     on row hover. As a child of the cell it collapses with the hunk and can
-     never strand — no popover, no JS positioning. The cell's own click handler
-     opens the composer; the hint is pointer-events:none so clicks fall through.
-     Shown on any annotatable line (a private note needs no PR). */
-  .diff td.ln.commentable { position:relative; cursor:pointer; }
-  .diff td.ln.commentable::after {
-    content:"+"; position:absolute; top:50%; right:2px; transform:translateY(-50%);
-    width:24px; height:24px; border-radius:6px; background:var(--accent); color:var(--on-accent);
-    text-align:center; line-height:24px; font-weight:700; font-size:19px;
-    pointer-events:none; opacity:0; transition:opacity .08s; }
-  /* Reveal + lift the "+" on hover of the CELL itself, not the whole row — the
-     row-level rule had knock-on effects elsewhere. The "+" overhangs the short
-     diff row, so z-index:1 lifts the hovered cell above its z-index:auto
-     neighbours while staying below the sticky file-header (z-index:2). */
-  .diff td.ln.commentable:hover { z-index:1; }
-  .diff td.ln.commentable:hover::after { opacity:1; background:var(--accent-strong); }
-
-  /* ---- expandable context between hunks ---- */
-  .context-lines table.diff { width:100%; }
-  .context-bar { display:flex; align-items:center; justify-content:center; gap:7px;
-                 padding:7px 8px; cursor:pointer; font-size:11px; color:var(--muted);
-                 border-top:1px solid var(--border); border-bottom:1px solid var(--border);
-                 user-select:none; }
-  /* a gap at the file's edge drops the border that would double the container's */
-  .context-gap:first-child .context-bar { border-top:none; }
-  .context-gap:last-child .context-bar { border-bottom:none; }
-  /* the bar's bottom border (or, once expanded, its continuous lines) is the
-     seam to the next hunk — drop that hunk's top border so it isn't doubled */
-  .context-gap + .hunk { border-top:none; }
-  .context-bar:hover { color:var(--accent); }
-  .context-icon { display:inline-flex; }
-  .context-icon svg.fa-icon { width:15px; height:15px; vertical-align:0; }
-  .compose { padding:8px 12px; background:var(--panel); position:relative; }
-  /* the top-level "new comment" composer gets the same rounded card border as a
-     thread (the reply-foot composer is inside a thread, so it stays borderless) */
-  .composer-row .compose { border:1px solid var(--border); border-radius:8px; }
-  .compose textarea { width:100%; box-sizing:border-box; min-height:68px; resize:vertical;
-                      font:inherit; font-size:13px; padding:8px; color:var(--text);
-                      border:1px solid var(--border); border-radius:6px; background:var(--panel); }
-  .compose-actions { display:flex; gap:8px; justify-content:flex-end; margin-top:8px; }
-  .compose-actions button { border-radius:6px; padding:5px 14px; font-size:12px;
-                            cursor:pointer; border:1px solid var(--border); }
-  .compose-submit { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
-  .compose-submit:disabled { opacity:.6; cursor:default; }
-  .compose-cancel { background:var(--panel); color:var(--text); }
-  .compose-hint { color:var(--muted); font-size:11px; margin-right:auto; align-self:center; }
-  .compose-error { color:var(--danger); font-size:12px; margin-top:6px; overflow-wrap:anywhere; }
-  .comment-edit { margin-top:6px; }
-
-  /* @-mention autocomplete: anchored under the composer textarea */
-  .mention-menu { position:absolute; z-index:50; margin-top:2px; min-width:220px;
-                  max-width:340px; max-height:216px; overflow-y:auto;
-                  background:var(--panel); border:1px solid var(--border);
-                  border-radius:6px; box-shadow:0 8px 24px rgba(0,0,0,.12); }
-  .mention-item { display:flex; gap:8px; align-items:baseline; padding:5px 10px;
-                  font-size:12px; cursor:pointer; white-space:nowrap; }
-  .mention-item.active { background:var(--accent); color:var(--on-accent); }
-  .mention-login { font-weight:600; }
-  .mention-name { color:var(--muted); overflow:hidden; text-overflow:ellipsis; }
-  .mention-item.active .mention-name { color:var(--on-accent); opacity:.85; }
-
-  /* ---- diff table ---- */
-  table.diff { border-collapse:collapse; width:100%; line-height:20px; }
-  .diff td { padding:0 8px; vertical-align:top; }
-  .diff td.ln { width:1%; min-width:40px; text-align:right; color:var(--muted);
-                user-select:none; }
-  .diff td.sign { width:1%; user-select:none; color:var(--muted); padding:0 4px; }
-  .diff td.code { white-space:pre; width:100%; }
-  .diff tr.add { background:var(--add-bg); }
-  .diff tr.add td.ln { background:var(--add-ln); }
-  .diff tr.del { background:var(--del-bg); }
-  .diff tr.del td.ln { background:var(--del-ln); }
-  .diff tr.meta td.code { color:var(--muted); }
-  .diff tr.add .emph { background:var(--emph-add); border-radius:2px; }
-  .diff tr.del .emph { background:var(--emph-del); border-radius:2px; }
-
-  /* ---- pygments tokens (GitHub-ish light) ---- */
-  .code .k,.code .kd,.code .kn,.code .kp,.code .kr,.code .kt,.code .ow { color:#cf222e; }
-  .code .s,.code .s1,.code .s2,.code .sb,.code .sd,.code .se,.code .sh,.code .si,
-  .code .sx,.code .sr,.code .ss { color:#0a3069; }
-  .code .c,.code .c1,.code .cm,.code .cp,.code .cs { color:#59636e; font-style:italic; }
-  .code .na,.code .nc,.code .nd,.code .nf,.code .nn,.code .ne { color:#6639ba; }
-  .code .nb,.code .bp,.code .nv,.code .vi,.code .vc,.code .vg { color:#953800; }
-  .code .nt { color:#116329; }
-  .code .mi,.code .mf,.code .mh,.code .mo,.code .mb,.code .il { color:#0550ae; }
-  .code .gd { color:#82071e; } .code .gi { color:#116329; }
-  #content :is(button, a, summary):focus-visible {
-    outline:2px solid var(--accent); outline-offset:-2px; }
-  /* keyboard navigation */
-  #kbd-btn { display:flex; align-items:center; padding:0 calc(var(--tb-gap) / 5) 0 var(--tb-gap);
-             border:none; border-left:1px solid var(--border); background:none;
-             cursor:pointer; color:var(--muted); }
-  #kbd-btn:hover { color:var(--accent); }
-  #kbd-btn:active { color:color-mix(in srgb, var(--accent) 75%, var(--text)); }
-  .pr-link:focus-visible {
-    outline:2px solid var(--accent); outline-offset:-2px; color:var(--accent); }
-  /* the button runs the header's full height into the window corner, so a ring
-     on it gets clipped; ring the icon instead */
-  #kbd-btn:focus-visible { outline:none; color:var(--accent); }
-  #kbd-btn:focus-visible .fa-icon { outline:2px solid var(--accent); outline-offset:5px;
-                                    border-radius:4px; }
-  /* focus ring sits OUTSIDE the box (a sticky header can't paint over it) and
-     wins over the .reviewed/.conv state outlines (higher specificity) via
-     !important, so it's always the full 2px accent — never a hairline */
-  .kbd-focus { outline:2px solid var(--accent) !important; outline-offset:2px; }
-  /* a regular hunk lives inside a .file (overflow:clip), which would clip an
-     outside ring — inset it there; the file has no sticky header to hide it */
-  .file .kbd-focus { outline-offset:-2px; }
-  #kbd-overlay { position:fixed; inset:0; z-index:50; display:none;
-                 align-items:center; justify-content:center;
-                 background:color-mix(in srgb, var(--text) 45%, transparent); }
-  #kbd-overlay.open { display:flex; }
-  #kbd-overlay .kbd-panel { background:var(--panel); border:1px solid var(--border);
-                 border-radius:10px; padding:20px 24px; min-width:320px;
-                 max-width:90vw; box-shadow:0 8px 30px color-mix(in srgb, var(--text) 25%, transparent); }
-  #kbd-overlay h2 { margin:0 0 14px; font-size:15px; }
-  #kbd-overlay dl { display:grid; grid-template-columns:auto 1fr; gap:9px 18px;
-                    margin:0; align-items:center; }
-  #kbd-overlay dt { margin:0; white-space:nowrap; }
-  #kbd-overlay dd { margin:0; color:var(--muted); font-size:13px; }
-  #kbd-overlay kbd { font-family:'Cousine',monospace; font-size:12px;
-                     background:var(--bg); border:1px solid var(--border);
-                     border-bottom-width:2px; border-radius:5px; padding:2px 7px;
-                     color:var(--text); }
-  #kbd-overlay .kbd-hint { margin-top:16px; font-size:12px; color:var(--muted); }
-  /* `:` message-to-Claude dialog: rides the kbd overlay's backdrop, note theme */
-  #msg-overlay { position:fixed; inset:0; z-index:50; display:none;
-                 align-items:center; justify-content:center;
-                 background:color-mix(in srgb, var(--text) 45%, transparent); }
-  #msg-overlay.open { display:flex; }
-  #msg-overlay .msg-panel { background:var(--panel); border:1px solid var(--note);
-                 border-radius:10px; padding:18px 20px 16px; width:min(560px, 92vw);
-                 box-shadow:0 12px 32px -8px color-mix(in srgb, var(--note-strong) 30%, transparent),
-                            0 2px 6px color-mix(in srgb, var(--text) 10%, transparent); }
-  #msg-overlay.open .msg-panel { animation:msg-in .22s cubic-bezier(.16,1,.3,1); }
-  @keyframes msg-in { from { opacity:0; transform:translateY(8px) scale(.985); } }
-  @media (prefers-reduced-motion: reduce) { #msg-overlay.open .msg-panel { animation:none; } }
-  #msg-overlay h2 { margin:0 0 6px; font-size:15px; display:flex; align-items:center;
-                    flex-wrap:wrap; gap:8px; }
-  /* what the message is about: section in plain text, file and hunk as code;
-     wraps rather than truncating, so a long path never hides the hunk */
-  #msg-overlay .msg-about { font-size:12px; line-height:1.6; color:var(--muted);
-                 margin-bottom:12px; overflow-wrap:anywhere; }
-  #msg-overlay .msg-about b { font-weight:600; color:var(--note-strong); }
-  #msg-overlay .msg-about code { color:var(--text); }
-  #msg-overlay .msg-about .hunk-ref { white-space:nowrap; }
-  #msg-overlay .msg-about .sep { margin:0 6px; color:var(--border); }
-  #msg-overlay .compose { padding:0; background:none; }
-  #msg-overlay textarea { min-height:120px; }
-  #msg-overlay textarea:focus { outline-color:var(--note); }
-  #msg-overlay textarea::placeholder { color:var(--muted); }
-  #msg-overlay .compose-submit { background:var(--note); border-color:var(--note); }
-  #msg-overlay .compose-submit:hover:not(:disabled) { background:var(--note-strong);
-                 border-color:var(--note-strong); }
-  #msg-overlay :is(button, textarea):focus-visible { outline:2px solid var(--note);
-                 outline-offset:2px; }
-  #msg-toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:60;
-               background:var(--note-strong); color:#fff; font-size:13px; padding:8px 16px;
-               border-radius:8px; opacity:0; transition:opacity .2s; pointer-events:none;
-               box-shadow:0 6px 18px -6px color-mix(in srgb, var(--note-strong) 55%, transparent); }
-  #msg-toast.show { opacity:1; }
-
-  /* local notes — private to the reviewer, never sent to GitHub */
-  /* notes carry their own card outline — inline they sit in a diff-table cell,
-     which the .sec-body/.file-body > .comment border rule never reaches */
-  .comment.note { background:var(--note-surface); border:1px solid var(--note); border-left-width:3px;
-                  border-radius:6px; margin:6px 0; }
-  .note-gutter { flex:0 0 auto; width:30px; height:30px; border-radius:50%;
-                 background:var(--note-bg); display:flex; align-items:center;
-                 justify-content:center; color:var(--note); }
-  .note-gutter svg.fa-icon { width:15px; height:15px; }
-  .note-label { color:var(--note-strong); }
-  .note-pill { font-size:11px; font-weight:600; color:var(--note-strong); background:var(--note-bg);
-               border-radius:10px; padding:1px 7px; }
-  .note-meta { margin-top:6px; font-size:11px; color:var(--muted);
-               font-family:'Cousine',monospace; }
-  /* composer target toggle (PR comment | Private note) */
-  .compose-target { display:inline-flex; border:1px solid var(--border);
-                    border-radius:6px; overflow:hidden; margin-bottom:8px; }
-  .ct-opt { border:none; background:var(--panel); color:var(--muted);
-            font:inherit; font-size:12px; padding:5px 12px; cursor:pointer; }
-  .ct-opt + .ct-opt { border-left:1px solid var(--border); }
-  .ct-opt.on { background:var(--accent); color:var(--on-accent); }
-  .ct-opt[data-val="note"].on { background:var(--note); }
-  .note-mode textarea:focus { outline-color:var(--note); }
-  .note-mode .compose-submit { background:var(--note); border-color:var(--note); }
-  /* comment-count badge on collapsed section/file/hunk headers */
-  .comment-badge { display:inline-flex; align-items:center; gap:4px; flex:none;
-                   font-size:11px; font-weight:600; color:var(--accent);
-                   font-family:'Cousine',ui-monospace,monospace; }
-  .comment-badge svg.fa-icon { width:15px; height:15px; }
-  /* resolved comment threads collapse behind a bar */
-  .thread.resolved { background:var(--bg); }
-  .resolved-bar { display:none; align-items:center; gap:8px; padding:8px 14px;
-                  cursor:pointer; color:var(--muted); font-size:12px; }
-  .resolved-bar svg.fa-icon { width:14px; height:14px; color:var(--done); }
+  .thread-reply .compose { flex:1; padding:0; background:none; border:none; box-shadow:none; }
+  .resolve-btn { flex:none; display:inline-flex; align-items:center; gap:6px; padding:6px 12px;
+                 border:1px solid var(--cap-border); border-radius:999px; background:var(--cap-bg);
+                 cursor:pointer; font-size:12.5px; font-weight:500; color:var(--text); white-space:nowrap; }
+  .resolve-btn:hover { border-color:var(--accent); color:var(--accent); }
+  .resolve-btn svg.fa-icon { width:11px; height:11px; }
+  .resolve-btn:disabled { opacity:.6; cursor:default; }
+  .thread.resolved { background:var(--card); }
+  .resolved-bar { display:none; align-items:center; gap:10px; padding:9px 14px; cursor:pointer;
+                  font-size:13px; font-weight:500; color:var(--text); }
+  .resolved-bar svg.fa-icon { width:13px; height:13px; color:var(--done); }
   .thread.resolved > .resolved-bar { display:flex; }
   .thread.resolved > .thread-inner { display:none; }
   .thread.resolved.open > .thread-inner { display:block; }
-  .thread.resolved.open > .resolved-bar { border-bottom:1px solid var(--border); }
-  /* resolve / unresolve control: its own row below the reply field */
-  .thread-reply { flex-direction:column; align-items:stretch; gap:8px; }
-  .thread-reply-main { display:flex; min-width:0; }
-  .resolve-btn { align-self:flex-start; margin:4px 0 0 33px;  /* left: 24px avatar + 9px gap → lines up with Reply… */
-                 flex:none; display:inline-flex;
-                 align-items:center; gap:6px;
-                 padding:6px 12px; border:1px solid var(--border); border-radius:6px;
-                 background:var(--panel); cursor:pointer; font:inherit; font-size:12px;
-                 font-weight:600; color:var(--text); white-space:nowrap; }
-  .resolve-btn:hover { border-color:var(--accent); color:var(--accent); }
-  .resolve-btn svg.fa-icon { width:14px; height:14px; }
-  .resolve-btn:not(.resolved) svg.fa-icon { color:var(--done); }
-  .resolve-btn:disabled { opacity:.6; cursor:default; }
+  .thread.resolved.open > .resolved-bar { border-bottom:1px solid var(--hair-2); }
+  /* private notes: the same card; only the details are plum */
+  .note-gutter { flex:none; width:28px; height:28px; border-radius:50%; background:var(--note-tint);
+                 display:flex; align-items:center; justify-content:center; color:var(--note); }
+  .note-gutter svg.fa-icon { width:12px; height:12px; }
+  .note-label { color:var(--note-strong); }
+  .note-pill { font-family:var(--mono); font-size:11px; line-height:16px; letter-spacing:.04em;
+               text-transform:uppercase; color:var(--note-strong); background:var(--note-tint);
+               border-radius:999px; padding:2px 8px; }
+  .note-meta { margin-top:4px; font-size:12px; color:var(--faint); }
+
+  /* the "+" on a hovered line number, and the composer */
+  .diff td.ln.commentable { position:relative; cursor:pointer; }
+  .diff td.ln.commentable::after {
+    content:"+"; position:absolute; top:50%; right:4px; transform:translateY(-50%); z-index:1;
+    width:19px; height:19px; border-radius:6px; background:var(--accent); color:var(--on-accent);
+    text-align:center; line-height:19px; font-family:var(--sans); font-weight:600; font-size:14px;
+    pointer-events:none; opacity:0; transition:opacity .08s; }
+  .diff td.ln.commentable:hover { z-index:1; }
+  .diff td.ln.commentable:hover::after { opacity:1; }
+  .compose { padding:12px; background:var(--card-2); position:relative; border-radius:12px; }
+  .composer-row .compose { border:1px solid var(--hair); box-shadow:0 1px 2px rgba(60,48,36,.05); }
+  .compose textarea { display:block; width:100%; min-height:76px; resize:vertical; font-size:14px;
+                      line-height:21px; padding:10px 12px; color:var(--ink); background:var(--card-2);
+                      border:1.5px solid var(--hair); border-radius:10px; outline:none; }
+  .compose textarea:focus { border-color:var(--accent);
+                            box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent); }
+  .compose-actions { display:flex; gap:8px; align-items:center; margin-top:10px; }
+  .compose-actions button { border-radius:999px; padding:6px 14px; font-size:13px; font-weight:500;
+                            cursor:pointer; border:none; }
+  .compose-submit { background:var(--accent); color:var(--on-accent); }
+  .compose-submit:disabled { opacity:.6; cursor:default; }
+  .compose-cancel { background:none; color:var(--muted); }
+  .compose-cancel:hover { background:var(--more-hover); }
+  .compose-hint { color:var(--faint); font-family:var(--mono); font-size:11px; margin-right:auto; }
+  .compose-error { color:var(--danger); font-size:12.5px; margin-top:8px; overflow-wrap:anywhere; }
+  .comment-edit { margin-top:6px; }
+  .compose-target { display:inline-flex; height:26px; padding:2px; margin-bottom:10px;
+                    border-radius:999px; background:var(--more-hover); }
+  .ct-opt { border:none; background:none; color:var(--muted); font-size:12px; font-weight:500;
+            padding:0 12px; border-radius:999px; cursor:pointer; }
+  .ct-opt.on { background:var(--accent); color:var(--on-accent); }
+  .ct-opt[data-val="note"].on { background:var(--note); color:#fff; }
+  .note-mode textarea:focus { border-color:var(--note);
+                              box-shadow:0 0 0 3px var(--note-tint); }
+  .note-mode .compose-submit { background:var(--note); color:#fff; }
+  .mention-menu { position:absolute; z-index:50; margin-top:2px; min-width:240px; max-width:340px;
+                  max-height:216px; overflow-y:auto; padding:4px; background:var(--card-2);
+                  border:1px solid var(--hair); border-radius:12px;
+                  box-shadow:0 12px 28px -10px rgba(60,48,36,.28); }
+  .mention-item { display:flex; gap:8px; align-items:baseline; padding:6px 10px; border-radius:8px;
+                  font-size:13px; cursor:pointer; white-space:nowrap; }
+  .mention-item.active { background:var(--accent); color:var(--on-accent); }
+  .mention-login { font-weight:600; }
+  .mention-name { color:var(--faint); overflow:hidden; text-overflow:ellipsis; }
+  .mention-item.active .mention-name { color:var(--on-accent); opacity:.85; }
+  /* PR conversation and its refresh */
+  button.refresh { flex:none; display:inline-flex; align-items:center; justify-content:center;
+                   width:30px; height:30px; border-radius:999px; border:1px solid var(--cap-border);
+                   background:var(--cap-bg); color:var(--muted); cursor:pointer; }
+  button.refresh:hover { color:var(--accent); border-color:var(--accent); }
+  button.refresh:disabled { opacity:.6; cursor:default; }
+  button.refresh.busy svg { animation:spin 1s linear infinite; }
+  .sec.conv > .sec-head { flex-direction:row; align-items:center; gap:12px; }
+  .sec.conv > .sec-head h2 { flex:1; font-size:22px; line-height:28px; transition:color .12s; }
+  /* the whole row folds the conversation: the same soft wash as a file header */
+  .sec.conv { isolation:isolate; }
+  .sec.conv > .sec-head { cursor:pointer; }
+  .sec.conv > .sec-head::before { content:''; position:absolute; inset:-8px -10px; z-index:-1;
+                                  border-radius:12px; transition:background-color .12s; }
+  .sec.conv > .sec-head:hover::before { background:var(--more-hover); }
+  .sec.conv > .sec-head:hover h2 { color:var(--accent); }
+  .sec.conv > .sec-head h2:focus-visible { outline:none; }
+  .sec.conv > .sec-head:has(h2:focus-visible)::before { box-shadow:0 0 0 2px var(--accent); }
+  .sec.conv > .sec-body { gap:12px; padding-top:20px; }
+  .sec.conv { margin-bottom:96px; }
+  button.new-comments { align-self:flex-start; margin:12px 4px 0; padding:6px 12px; border-radius:999px;
+                        border:1px solid var(--accent); background:var(--accent-hover);
+                        color:var(--accent); font-size:12.5px; font-weight:500; cursor:pointer; }
+
+  /* ===== Diff table ===== */
+  table.diff { border-collapse:collapse; width:100%; font-family:var(--mono); font-size:12.5px;
+               line-height:21px; color:var(--ink); }
+  .diff td { padding:0; vertical-align:top; }
+  .diff td.ln { width:44px; min-width:44px; padding-right:10px; text-align:right; color:var(--faint);
+                font-size:11.5px; user-select:none; }
+  .diff td.sign { width:22px; min-width:22px; text-align:center; user-select:none; color:var(--faint); }
+  .diff td.code { white-space:pre; width:100%; padding-right:16px; }
+  .diff tr.add { background:var(--add-bg); }
+  .diff tr.add td.ln { background:var(--add-ln); }
+  .diff tr.add td.sign { color:var(--add-sign); }
+  .diff tr.del { background:var(--del-bg); }
+  .diff tr.del td.ln { background:var(--del-ln); }
+  .diff tr.del td.sign { color:var(--del-sign); }
+  .diff tr.meta td.code { color:var(--faint); }
+  .diff tr.add .emph { background:var(--emph-add); border-radius:3px; }
+  .diff tr.del .emph { background:var(--emph-del); border-radius:3px; }
+  .code .k,.code .kd,.code .kn,.code .kp,.code .kr,.code .kt,.code .ow { color:var(--tk-kw); }
+  .code .s,.code .s1,.code .s2,.code .sb,.code .sd,.code .se,.code .sh,.code .si,
+  .code .sx,.code .sr,.code .ss { color:var(--tk-str); }
+  .code .c,.code .c1,.code .cm,.code .cp,.code .cs { color:var(--tk-cmt); font-style:italic; }
+  .code .na,.code .nc,.code .nd,.code .nf,.code .nn,.code .ne { color:var(--tk-fn); }
+  .code .nb,.code .bp,.code .nv,.code .vi,.code .vc,.code .vg { color:var(--tk-bi); }
+  .code .nt { color:var(--tk-tag); }
+  .code .mi,.code .mf,.code .mh,.code .mo,.code .mb,.code .il { color:var(--tk-num); }
+  .code .gd { color:var(--del-sign); } .code .gi { color:var(--add-sign); }
+
+  /* ===== Keyboard focus: teal ring + the eye badge (what ":" attaches) ===== */
+  #content :is(button, a, summary):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .kbd-focus { position:relative; }
+  /* the ring takes in everything the item covers: a file's ring holds its
+     hunks, a section's holds its files and closing capsule */
+  .sec.kbd-focus, .file.kbd-focus { outline:2px solid var(--accent); }
+  .sec.kbd-focus { outline-offset:20px; border-radius:6px; }
+  .file.kbd-focus { outline-offset:10px; border-radius:6px; }
+  .hunk.kbd-focus { box-shadow:0 0 0 3px var(--ground), 0 0 0 5px var(--accent); z-index:2;
+                    border-radius:13px; }
+  .hunk.kbd-focus > .hunk-head { padding-left:28px; }
+  .focus-eye { position:absolute; z-index:3; width:26px; height:26px; border-radius:50%;
+               background:var(--accent); color:var(--on-accent); border:2px solid var(--ground);
+               display:flex; align-items:center; justify-content:center;
+               box-shadow:0 2px 6px color-mix(in srgb, var(--accent) 35%, transparent); pointer-events:none; }
+  .focus-eye svg.fa-icon { width:13px; height:12px; }
+  .sec.kbd-focus > .focus-eye { left:-38px; top:-10px; }
+  .file.kbd-focus > .focus-eye { left:-28px; top:-2px; }
+  .hunk.kbd-focus > .focus-eye { left:-17px; top:5px; }
+
+  /* ===== Overlays: shortcuts, Message Claude, toast, reconnect ===== */
+  #kbd-overlay, #msg-overlay { position:fixed; inset:0; z-index:50; display:none;
+                               align-items:center; justify-content:center; background:var(--scrim); }
+  #kbd-overlay.open, #msg-overlay.open { display:flex; }
+  #kbd-overlay .kbd-panel, #msg-overlay .msg-panel {
+    background:linear-gradient(160deg, color-mix(in srgb, var(--card) 90%, transparent) 0%,
+                               color-mix(in srgb, var(--card) 72%, transparent) 100%); }
+  #kbd-overlay .kbd-panel { width:440px; max-width:90vw; padding:24px 28px; }
+  #kbd-overlay h2 { margin:0 0 18px; }
+  #kbd-overlay dl { display:grid; grid-template-columns:110px 1fr; gap:10px 14px; margin:0;
+                    align-items:center; }
+  #kbd-overlay dt { margin:0; display:flex; gap:4px; justify-content:flex-end; }
+  #kbd-overlay dd { margin:0; font-size:14px; color:var(--text); }
+  #kbd-overlay kbd { display:inline-flex; align-items:center; justify-content:center; min-width:24px;
+                     height:24px; padding:0 7px; border-radius:7px; background:var(--card-2);
+                     border:1px solid var(--cap-border); box-shadow:0 1px 0 var(--cap-border);
+                     font-family:var(--mono); font-size:12px; color:var(--ink); }
+  #kbd-overlay .kbd-hint { margin-top:18px; padding-left:124px; color:var(--faint); }
+  #msg-overlay .msg-panel { width:min(560px, 92vw); padding:22px 24px;
+                            box-shadow:0 1px 0 var(--glass-highlight) inset,
+                                       0 20px 50px -12px color-mix(in srgb, var(--note-strong) 30%, transparent); }
+  #msg-overlay.open .msg-panel { animation:msg-in .22s cubic-bezier(.16,1,.3,1); }
+  @keyframes msg-in { from { opacity:0; transform:translateY(8px) scale(.985); } }
+  #msg-overlay h2 { margin:0 0 12px; display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+  #msg-overlay .msg-about { font-size:13px; line-height:1.6; color:var(--text); margin-bottom:14px;
+                            overflow-wrap:anywhere; }
+  #msg-overlay .msg-about b { font-family:var(--mono); font-size:11px; font-weight:400;
+                              letter-spacing:.04em; text-transform:uppercase; color:var(--note-strong);
+                              margin-right:4px; }
+  #msg-overlay .msg-about code { color:var(--ink); }
+  #msg-overlay .msg-about .hunk-ref { white-space:nowrap; color:var(--muted); }
+  #msg-overlay .msg-about .sep { margin:0 6px; color:var(--faint); }
+  #msg-overlay .compose { padding:0; background:none; }
+  #msg-overlay textarea { min-height:110px; }
+  #msg-overlay textarea:focus { border-color:var(--note); box-shadow:0 0 0 3px var(--note-tint); }
+  #msg-overlay .compose-submit { background:var(--note); color:#fff; }
+  #msg-toast { position:fixed; left:50%; bottom:28px; transform:translateX(-50%); z-index:60;
+               display:flex; align-items:center; gap:8px; padding:9px 16px; border-radius:999px;
+               background:var(--note-strong); color:#fff; font-size:13px; font-weight:500;
+               opacity:0; transition:opacity .2s; pointer-events:none;
+               box-shadow:0 8px 20px -6px color-mix(in srgb, var(--note-strong) 50%, transparent); }
+  :root[data-theme="dark"] #msg-toast { color:#1F1726; }
+  #msg-toast.show { opacity:1; }
+  .reconnect-overlay { position:fixed; inset:0; z-index:99; display:flex; align-items:center;
+                       justify-content:center; background:var(--scrim); }
+  .reconnect-box { display:flex; align-items:center; gap:10px; max-width:380px; padding:14px 20px;
+                   border-radius:16px; font-size:14px; font-weight:500; color:var(--ink); }
+  .reconnect-box svg.fa-icon { width:14px; height:14px; color:var(--accent); animation:spin 1s linear infinite; }
+  .reconnect-box.stopped { align-items:flex-start; border-color:color-mix(in srgb, var(--drift) 35%, transparent); }
+  .reconnect-box.stopped svg.fa-icon { color:var(--drift); animation:none; margin-top:3px; }
+  .reconnect-box .rb-title { display:block; font-weight:600; }
+  .reconnect-box .rb-body { display:block; font-weight:400; font-size:13px; color:var(--text); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .bar i, #overall .fill, #overall .total, .capsule svg, .nav-item { transition:none; }
+    #overall.arrived::after, #overall.arrived .ck, #msg-overlay.open .msg-panel { animation:none; }
+    .pentagon.unrated path { animation:none; }
+  }
 </style>
 </head>
 <body>
-<header id="topbar">
-  <div class="tb-left">
-    <h1 id="title"></h1>
-    <div class="sub" id="sub"></div>
-  </div>
-  <div class="tb-right">
-    <div id="overall"></div>
-    <div id="fully-reviewed"></div>
-    <button id="kbd-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">
-      <svg class="fa-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><path d="M96 128C60.7 128 32 156.7 32 192L32 448C32 483.3 60.7 512 96 512L544 512C579.3 512 608 483.3 608 448L608 192C608 156.7 579.3 128 544 128L96 128zM112 192L144 192C152.8 192 160 199.2 160 208L160 240C160 248.8 152.8 256 144 256L112 256C103.2 256 96 248.8 96 240L96 208C96 199.2 103.2 192 112 192zM96 304C96 295.2 103.2 288 112 288L144 288C152.8 288 160 295.2 160 304L160 336C160 344.8 152.8 352 144 352L112 352C103.2 352 96 344.8 96 336L96 304zM208 192L240 192C248.8 192 256 199.2 256 208L256 240C256 248.8 248.8 256 240 256L208 256C199.2 256 192 248.8 192 240L192 208C192 199.2 199.2 192 208 192zM192 304C192 295.2 199.2 288 208 288L240 288C248.8 288 256 295.2 256 304L256 336C256 344.8 248.8 352 240 352L208 352C199.2 352 192 344.8 192 336L192 304zM208 384L432 384C440.8 384 448 391.2 448 400L448 432C448 440.8 440.8 448 432 448L208 448C199.2 448 192 440.8 192 432L192 400C192 391.2 199.2 384 208 384zM288 208C288 199.2 295.2 192 304 192L336 192C344.8 192 352 199.2 352 208L352 240C352 248.8 344.8 256 336 256L304 256C295.2 256 288 248.8 288 240L288 208zM304 288L336 288C344.8 288 352 295.2 352 304L352 336C352 344.8 344.8 352 336 352L304 352C295.2 352 288 344.8 288 336L288 304C288 295.2 295.2 288 304 288zM384 208C384 199.2 391.2 192 400 192L432 192C440.8 192 448 199.2 448 208L448 240C448 248.8 440.8 256 432 256L400 256C391.2 256 384 248.8 384 240L384 208zM400 288L432 288C440.8 288 448 295.2 448 304L448 336C448 344.8 440.8 352 432 352L400 352C391.2 352 384 344.8 384 336L384 304C384 295.2 391.2 288 400 288zM480 208C480 199.2 487.2 192 496 192L528 192C536.8 192 544 199.2 544 208L544 240C544 248.8 536.8 256 528 256L496 256C487.2 256 480 248.8 480 240L480 208zM496 288L528 288C536.8 288 544 295.2 544 304L544 336C544 344.8 536.8 352 528 352L496 352C487.2 352 480 344.8 480 336L480 304C480 295.2 487.2 288 496 288z"/></svg>
-    </button>
-  </div>
-</header>
 <div id="main-row">
-  <aside id="nav">
-    <div id="sections-nav"></div>
+  <aside id="nav" class="glass" aria-label="Review sections">
+    <div id="nav-resize" role="separator" aria-orientation="vertical" aria-label="Resize side bar"
+         tabindex="0" title="Drag to resize · double-click to reset"></div>
+    <div id="nav-head"><span class="panel-label">Sections</span><span class="pos" id="nav-pos"></span></div>
+    <div id="nav-scroll"><nav id="sections-nav"></nav></div>
+    <footer id="review-foot">
+      <div><h1 id="title"></h1><div class="sub" id="sub"></div></div>
+      <div id="overall" role="status"><div class="fill"></div><span class="total"></span><span class="ck"></span></div>
+      <div class="actions" id="foot-actions">
+        <button id="kbd-btn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"></button>
+        <button id="foot-more" class="nav-more" title="More" aria-label="More" aria-haspopup="menu"></button>
+      </div>
+    </footer>
   </aside>
   <main id="content"></main>
 </div>
+<div id="nav-menu" class="nav-menu glass" role="menu"></div>
+<div id="files-drawer" class="glass" role="dialog" aria-label="Files">
+  <svg class="fd-pointer" viewBox="0 0 19 28" aria-hidden="true"><path class="fill" d="M19 0 H18 C18 5.5 15.5 8 11.7 10 L2.4 12.9 C.5 13.5 .5 14.5 2.4 15.1 L11.7 18 C15.5 20 18 22.5 18 28 H19 Z"/><path class="edge" d="M18.5 -.5 C18 5.5 15.5 8 11.7 10 L2.4 12.9 C.5 13.5 .5 14.5 2.4 15.1 L11.7 18 C15.5 20 18 22.5 18.5 28.5"/></svg>
+  <div class="fd-head"><span class="panel-label fd-label">Files</span><button class="fd-close" title="Close (Esc)" aria-label="Close"></button></div>
+  <div class="fd-list"></div>
+  <div class="fd-hint label">Esc to close</div>
+</div>
 <div id="kbd-overlay">
-  <div class="kbd-panel" role="dialog" aria-label="Keyboard shortcuts">
-    <h2>Keyboard shortcuts</h2>
+  <div class="kbd-panel glass" role="dialog" aria-label="Keyboard shortcuts">
+    <h2 class="panel-label">Keyboard shortcuts</h2>
     <dl>
       <dt><kbd>j</kbd></dt><dd>Next thing to check off</dd>
       <dt><kbd>k</kbd></dt><dd>Previous thing to check off</dd>
@@ -713,12 +866,12 @@
       <dt><kbd>?</kbd></dt><dd>Toggle this help</dd>
       <dt><kbd>Esc</kbd></dt><dd>Close help / clear focus</dd>
     </dl>
-    <div class="kbd-hint">Esc or click outside to close</div>
+    <div class="kbd-hint label">Esc or click outside to close</div>
   </div>
 </div>
 <div id="msg-overlay">
-  <div class="msg-panel" role="dialog" aria-modal="true" aria-labelledby="msg-title">
-    <h2 id="msg-title">Message Claude <span class="note-pill">not posted to GitHub</span></h2>
+  <div class="msg-panel glass" role="dialog" aria-modal="true" aria-labelledby="msg-title">
+    <h2 id="msg-title" class="panel-label">Message Claude <span class="note-pill">not posted to GitHub</span></h2>
     <div class="msg-about"></div>
   </div>
 </div>
@@ -750,19 +903,33 @@ function icon(markup) {
   ICON_SPRITE.append(sym);
   return '<svg class="' + cls + '" aria-hidden="true"><use href="#' + id + '"/></svg>';
 }
-const FA_CHECK = icon('<svg class="fa-icon fa-check" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M530.8 134.1C545.1 144.5 548.3 164.5 537.9 178.8L281.9 530.8C276.4 538.4 267.9 543.1 258.5 543.9C249.1 544.7 240 541.2 233.4 534.6L105.4 406.6C92.9 394.1 92.9 373.8 105.4 361.3C117.9 348.8 138.2 348.8 150.7 361.3L252.2 462.8L486.2 141.1C496.6 126.8 516.6 123.6 530.9 134z"/></svg>');
-const FA_NEW_FILE = icon('<svg class="fa-icon fa-new-file" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M128 64C92.7 64 64 92.7 64 128L64 512C64 547.3 92.7 576 128 576L308 576C285.3 544.5 272 505.8 272 464C272 363.4 349.4 280.8 448 272.7L448 234.6C448 217.6 441.3 201.3 429.3 189.3L322.7 82.7C310.7 70.7 294.5 64 277.5 64L128 64zM389.5 240L296 240C282.7 240 272 229.3 272 216L272 122.5L389.5 240zM464 608C543.5 608 608 543.5 608 464C608 384.5 543.5 320 464 320C384.5 320 320 384.5 320 464C320 543.5 384.5 608 464 608zM480 400L480 448L528 448C536.8 448 544 455.2 544 464C544 472.8 536.8 480 528 480L480 480L480 528C480 536.8 472.8 544 464 544C455.2 544 448 536.8 448 528L448 480L400 480C391.2 480 384 472.8 384 464C384 455.2 391.2 448 400 448L448 448L448 400C448 391.2 455.2 384 464 384C472.8 384 480 391.2 480 400z"/></svg>');
-const FA_REFRESH = icon('<svg class="fa-icon fa-refresh" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M129.9 292.5C143.2 199.5 223.3 128 320 128C373 128 421 149.5 455.8 184.2C456 184.4 456.2 184.6 456.4 184.8L464 192L416.1 192C398.4 192 384.1 206.3 384.1 224C384.1 241.7 398.4 256 416.1 256L544.1 256C561.8 256 576.1 241.7 576.1 224L576.1 96C576.1 78.3 561.8 64 544.1 64C526.4 64 512.1 78.3 512.1 96L512.1 149.4L500.8 138.7C454.5 92.6 390.5 64 320 64C191 64 84.3 159.4 66.6 283.5C64.1 301 76.2 317.2 93.7 319.7C111.2 322.2 127.4 310 129.9 292.6zM573.4 356.5C575.9 339 563.7 322.8 546.3 320.3C528.9 317.8 512.6 330 510.1 347.4C496.8 440.4 416.7 511.9 320 511.9C267 511.9 219 490.4 184.2 455.7C184 455.5 183.8 455.3 183.6 455.1L176 447.9L223.9 447.9C241.6 447.9 255.9 433.6 255.9 415.9C255.9 398.2 241.6 383.9 223.9 383.9L96 384C87.5 384 79.3 387.4 73.3 393.5C67.3 399.6 63.9 407.7 64 416.3L65 543.3C65.1 561 79.6 575.2 97.3 575C115 574.8 129.2 560.4 129 542.7L128.6 491.2L139.3 501.3C185.6 547.4 249.5 576 320 576C449 576 555.7 480.6 573.4 356.5z"/></svg>');
-const FA_FOLDER_OPEN = icon('<svg class="fa-icon fa-folder-open" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M88 289.6L64.4 360.2L64.4 160C64.4 124.7 93.1 96 128.4 96L267.1 96C280.9 96 294.4 100.5 305.5 108.8L343.9 137.6C349.4 141.8 356.2 144 363.1 144L480.4 144C515.7 144 544.4 172.7 544.4 208L544.4 224L179 224C137.7 224 101 250.4 87.9 289.6zM509.8 512L131 512C98.2 512 75.1 479.9 85.5 448.8L133.5 304.8C140 285.2 158.4 272 179 272L557.8 272C590.6 272 613.7 304.1 603.3 335.2L555.3 479.2C548.8 498.8 530.4 512 509.8 512z"/></svg>');
-const FA_DIFF = icon('<svg class="fa-icon fa-diff" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M160 96C124.7 96 96 124.7 96 160L96 480C96 513.1 121.2 540.4 153.5 543.7L160 544L480 544L486.5 543.7C516.6 540.6 540.6 516.7 543.6 486.6L543.9 480.1L543.9 160.1C543.9 124.8 515.2 96.1 479.9 96.1L160 96zM480 480L352 480L352 448L288 448L288 480L160 480L160 160L288 160L288 192L352 192L352 160L480 160L480 480zM329 239C319.6 229.6 304.4 229.6 295.1 239L231.1 303L229.4 304.8C221.7 314.2 222.3 328.1 231.1 336.9L295.1 400.9C304.5 410.3 319.7 410.3 329 400.9C338.3 391.5 338.4 376.3 329 367L306 344L392.1 344C405.4 344 416.1 333.3 416.1 320C416.1 306.7 405.4 296 392.1 296L306 296L329 273C338.4 263.6 338.4 248.4 329 239.1z"/></svg>');
-const FA_UP_RIGHT = icon('<svg class="fa-icon fa-up-right" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M512 160C512 142.3 497.7 128 480 128L256 128C238.3 128 224 142.3 224 160C224 177.7 238.3 192 256 192L402.7 192L137.4 457.4C124.9 469.9 124.9 490.2 137.4 502.7C149.9 515.2 170.2 515.2 182.7 502.7L448 237.3L448 384C448 401.7 462.3 416 480 416C497.7 416 512 401.7 512 384L512 160z"/></svg>');
-const FA_COPY = icon('<svg class="fa-icon fa-copy" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M288 64C252.7 64 224 92.7 224 128L224 384C224 419.3 252.7 448 288 448L480 448C515.3 448 544 419.3 544 384L544 183.4C544 166 536.9 149.3 524.3 137.2L466.6 81.8C454.7 70.4 438.8 64 422.3 64L288 64zM160 192C124.7 192 96 220.7 96 256L96 512C96 547.3 124.7 576 160 576L352 576C387.3 576 416 547.3 416 512L416 496L352 496L352 512L160 512L160 256L176 256L176 192L160 192z"/></svg>');
-const FA_EXPAND = icon('<svg class="fa-icon fa-expand-updown" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M297.4 41.4C309.9 28.9 330.2 28.9 342.7 41.4L406.7 105.4C415.9 114.6 418.6 128.3 413.6 140.3C408.6 152.3 396.9 160 384 160L352 160L352 208C352 225.7 337.7 240 320 240C302.3 240 288 225.7 288 208L288 160L256 160C243.1 160 231.4 152.2 226.4 140.2C221.4 128.2 224.2 114.5 233.3 105.3L297.3 41.3zM288 480L288 432C288 414.3 302.3 400 320 400C337.7 400 352 414.3 352 432L352 480L384 480C396.9 480 408.6 487.8 413.6 499.8C418.6 511.8 415.8 525.5 406.7 534.7L342.7 598.7C330.2 611.2 309.9 611.2 297.4 598.7L233.4 534.7C224.2 525.5 221.5 511.8 226.5 499.8C231.5 487.8 243.1 480 256 480L288 480zM192 320C192 337.7 177.7 352 160 352C142.3 352 128 337.7 128 320C128 302.3 142.3 288 160 288C177.7 288 192 302.3 192 320zM266.7 352C249 352 234.7 337.7 234.7 320C234.7 302.3 249 288 266.7 288C284.4 288 298.7 302.3 298.7 320C298.7 337.7 284.4 352 266.7 352zM405.4 320C405.4 337.7 391.1 352 373.4 352C355.7 352 341.4 337.7 341.4 320C341.4 302.3 355.7 288 373.4 288C391.1 288 405.4 302.3 405.4 320zM480 352C462.3 352 448 337.7 448 320C448 302.3 462.3 288 480 288C497.7 288 512 302.3 512 320C512 337.7 497.7 352 480 352z"/></svg>');
-const FA_PEN = icon('<svg class="fa-icon fa-pen" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M416.9 85.2L372 130.1L509.9 268L554.8 223.1C568.4 209.6 576 191.2 576 172C576 152.8 568.4 134.4 554.8 120.9L519.1 85.2C505.6 71.6 487.2 64 468 64C448.8 64 430.4 71.6 416.9 85.2zM338.1 164L122.9 379.1C112.2 389.8 104.4 403.2 100.3 417.8L64.9 545.6C62.6 553.9 64.9 562.9 71.1 569C77.3 575.1 86.2 577.5 94.5 575.2L222.3 539.7C236.9 535.6 250.2 527.9 261 517.1L476 301.9L338.1 164z"/></svg>');
-const FA_TRASH = icon('<svg class="fa-icon fa-trash" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M232.7 69.9L224 96L128 96C110.3 96 96 110.3 96 128C96 145.7 110.3 160 128 160L512 160C529.7 160 544 145.7 544 128C544 110.3 529.7 96 512 96L416 96L407.3 69.9C402.9 56.8 390.7 48 376.9 48L263.1 48C249.3 48 237.1 56.8 232.7 69.9zM512 208L128 208L149.1 531.1C150.7 556.4 171.7 576 197 576L443 576C468.3 576 489.3 556.4 490.9 531.1L512 208z"/></svg>');
-const FA_CODE = icon('<svg class="fa-icon fa-code" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M392.8 65.2C375.8 60.3 358.1 70.2 353.2 87.2L225.2 535.2C220.3 552.2 230.2 569.9 247.2 574.8C264.2 579.7 281.9 569.8 286.8 552.8L414.8 104.8C419.7 87.8 409.8 70.1 392.8 65.2zM457.4 201.3C444.9 213.8 444.9 234.1 457.4 246.6L530.8 320L457.4 393.4C444.9 405.9 444.9 426.2 457.4 438.7C469.9 451.2 490.2 451.2 502.7 438.7L598.7 342.7C611.2 330.2 611.2 309.9 598.7 297.4L502.7 201.4C490.2 188.9 469.9 188.9 457.4 201.4zM182.7 201.3C170.2 188.8 149.9 188.8 137.4 201.3L41.4 297.3C28.9 309.8 28.9 330.1 41.4 342.6L137.4 438.6C149.9 451.1 170.2 451.1 182.7 438.6C195.2 426.1 195.2 405.8 182.7 393.3L109.3 320L182.6 246.6C195.1 234.1 195.1 213.8 182.6 201.3z"/></svg>');
-const FA_MARKDOWN = icon('<svg class="fa-icon fa-markdown" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><!--!Font Awesome Free v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free Copyright 2026 Fonticons, Inc.--><path d="M593.8 123.1L46.2 123.1C20.7 123.1 0 143.8 0 169.2L0 470.7C0 496.2 20.7 516.9 46.2 516.9L593.9 516.9C619.4 516.9 640.1 496.2 640 470.8L640 169.2C640 143.8 619.3 123.1 593.8 123.1zM338.5 424.6L277 424.6L277 304.6L215.5 381.5L154 304.6L154 424.6L92.3 424.6L92.3 215.4L153.8 215.4L215.3 292.3L276.8 215.4L338.3 215.4L338.3 424.6L338.5 424.6zM473.8 427.7L381.5 320L443 320L443 215.4L504.5 215.4L504.5 320L566 320L473.8 427.7z"/></svg>');
-const FA_COMMENTS = icon('<svg class="fa-icon fa-comments" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640"><path d="M416 208C416 305.2 330 384 224 384C197.3 384 171.9 379 148.8 370L67.2 413.2C57.9 418.1 46.5 416.4 39 409C31.5 401.6 29.8 390.1 34.8 380.8L70.4 313.6C46.3 284.2 32 247.6 32 208C32 110.8 118 32 224 32C330 32 416 110.8 416 208zM416 576C321.9 576 243.6 513.9 227.2 432C347.2 430.5 451.5 345.1 463 229.3C546.3 248.5 608 317.6 608 400C608 439.6 593.7 476.2 569.6 505.6L605.2 572.8C610.1 582.1 608.4 593.5 601 601C593.6 608.5 582.1 610.2 572.8 605.2L491.2 562C468.1 571 442.7 576 416 576z"/></svg>');
+const FA_CHECK = icon('<svg class="fa-icon fa-check" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M438 68.5c10.8 7.7 13.2 22.7 5.5 33.5l-264 368c-4.1 5.7-10.5 9.4-17.5 9.9S148 478 143 473L7 337c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0L157 419 404.5 74c7.7-10.8 22.7-13.2 33.5-5.5z"/></svg>');
+const FA_NEW_FILE = icon('<svg class="fa-icon fa-new-file" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M208 48L96 48c-8.8 0-16 7.2-16 16l0 384c0 8.8 7.2 16 16 16l154.9 0c6.1 17.3 14.6 33.4 25.1 48L96 512c-35.3 0-64-28.7-64-64L32 64C32 28.7 60.7 0 96 0L229.5 0c17 0 33.3 6.7 45.3 18.7L397.3 141.3c12 12 18.7 28.3 18.7 45.3l0 21.5-136 0c-39.8 0-72-32.2-72-72l0-88zM348.1 160L256 67.9 256 136c0 13.3 10.7 24 24 24l68.1 0zM432 256a144 144 0 1 1 0 288 144 144 0 1 1 0-288zm16 80c0-8.8-7.2-16-16-16s-16 7.2-16 16l0 48-48 0c-8.8 0-16 7.2-16 16s7.2 16 16 16l48 0 0 48c0 8.8 7.2 16 16 16s16-7.2 16-16l0-48 48 0c8.8 0 16-7.2 16-16s-7.2-16-16-16l-48 0 0-48z"/></svg>');
+const FA_REFRESH = icon('<svg class="fa-icon fa-refresh" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M109 108.9c81.2-81.2 212.9-81.2 294.2 0l27.1 27.1-78.2 0c-13.3 0-24 10.7-24 24s10.7 24 24 24l136.1 0c13.3 0 24-10.7 24-24l0-136c0-13.3-10.7-24-24-24s-24 10.7-24 24l0 78.1-27.1-27.1c-100-100-262.1-100-362 0-43.2 43.2-67.8 98.1-73.6 154.5-1.4 13.2 8.2 25 21.4 26.3s25-8.2 26.3-21.4C54 188.6 73.9 144.1 109 108.9zM510.7 282.5c1.4-13.2-8.2-25-21.4-26.3s-25 8.2-26.3 21.4c-4.7 45.8-24.7 90.4-59.8 125.5-81.2 81.2-212.9 81.2-294.2 0l-27.1-27.1 78.2 0c13.3 0 24-10.7 24-24s-10.7-24-24-24L24 328c-13.3 0-24 10.7-24 24L0 488c0 13.3 10.7 24 24 24s24-10.7 24-24l0-78.1 27.1 27.1c100 100 262.1 100 362 0 43.2-43.2 67.8-98.1 73.6-154.5z"/></svg>');
+const FA_FOLDER_OPEN = icon('<svg class="fa-icon fa-folder-open" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M64 400l384 0c8.8 0 16-7.2 16-16l0-240c0-8.8-7.2-16-16-16l-149.3 0c-17.3 0-34.2-5.6-48-16L212.3 83.2c-2.8-2.1-6.1-3.2-9.6-3.2L64 80c-8.8 0-16 7.2-16 16l0 288c0 8.8 7.2 16 16 16zm384 48L64 448c-35.3 0-64-28.7-64-64L0 96C0 60.7 28.7 32 64 32l138.7 0c13.8 0 27.3 4.5 38.4 12.8l38.4 28.8c5.5 4.2 12.3 6.4 19.2 6.4L448 80c35.3 0 64 28.7 64 64l0 240c0 35.3-28.7 64-64 64z"/></svg>');
+const FA_DIFF = icon('<svg class="fa-icon fa-diff" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M191 7c9.4-9.4 24.6-9.4 33.9 0l56 56c9.4 9.4 9.4 24.6 0 33.9l-56 56c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9l15-15-46.1 0c-22.1 0-40 17.9-40 40l0 211.7c32.5 10.2 56 40.5 56 76.3 0 44.2-35.8 80-80 80s-80-35.8-80-80c0-35.8 23.5-66.1 56-76.3L72 144c0-48.6 39.4-88 88-88l46.1 0-15-15c-9.4-9.4-9.4-24.6 0-33.9zM384 80a32 32 0 1 0 64 0 32 32 0 1 0 -64 0zm8 76.3c-32.5-10.2-56-40.5-56-76.3 0-44.2 35.8-80 80-80s80 35.8 80 80c0 35.8-23.5 66.1-56 76.3L440 368c0 48.6-39.4 88-88 88l-46.1 0 15 15c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0l-56-56c-9.4-9.4-9.4-24.6 0-33.9l56-56c9.4-9.4 24.6-9.4 33.9 0s9.4 24.6 0 33.9l-15 15 46.1 0c22.1 0 40-17.9 40-40l0-211.7zM64 432a32 32 0 1 0 64 0 32 32 0 1 0 -64 0z"/></svg>');
+const FA_UP_RIGHT = icon('<svg class="fa-icon fa-up-right" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M288 24c0 13.3 10.7 24 24 24l118.1 0-231 231c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l231-231 0 118.1c0 13.3 10.7 24 24 24s24-10.7 24-24l0-176c0-13.3-10.7-24-24-24L312 0c-13.3 0-24 10.7-24 24zM80 96C35.8 96 0 131.8 0 176L0 432c0 44.2 35.8 80 80 80l256 0c44.2 0 80-35.8 80-80l0-88c0-13.3-10.7-24-24-24s-24 10.7-24 24l0 88c0 17.7-14.3 32-32 32L80 464c-17.7 0-32-14.3-32-32l0-256c0-17.7 14.3-32 32-32l88 0c13.3 0 24-10.7 24-24s-10.7-24-24-24L80 96z"/></svg>');
+const FA_COPY = icon('<svg class="fa-icon fa-copy" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M384 336l-192 0c-8.8 0-16-7.2-16-16l0-256c0-8.8 7.2-16 16-16l133.5 0c4.2 0 8.3 1.7 11.3 4.7l58.5 58.5c3 3 4.7 7.1 4.7 11.3L400 320c0 8.8-7.2 16-16 16zM192 384l192 0c35.3 0 64-28.7 64-64l0-197.5c0-17-6.7-33.3-18.7-45.3L370.7 18.7C358.7 6.7 342.5 0 325.5 0L192 0c-35.3 0-64 28.7-64 64l0 256c0 35.3 28.7 64 64 64zM64 128c-35.3 0-64 28.7-64 64L0 448c0 35.3 28.7 64 64 64l192 0c35.3 0 64-28.7 64-64l0-16-48 0 0 16c0 8.8-7.2 16-16 16L64 464c-8.8 0-16-7.2-16-16l0-256c0-8.8 7.2-16 16-16l16 0 0-48-16 0z"/></svg>');
+const FA_EXPAND = icon('<svg class="fa-icon fa-expand-updown" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M215 176c22.6 0 41-18.3 41-41 0-10.9-4.3-21.3-12-29L145 7c-4.5-4.5-10.6-7-17-7s-12.5 2.5-17 7l-99 99c-7.7 7.7-12 18.1-12 29 0 22.6 18.3 41 41 41l63 0 0 312c0 13.3 10.7 24 24 24s24-10.7 24-24l0-312 63 0zM128 57.9L198.1 128 57.9 128 128 57.9zM512 377c0-22.6-18.3-41-41-41l-63 0 0-312c0-13.3-10.7-24-24-24s-24 10.7-24 24l0 312-63 0c-22.6 0-41 18.3-41 41 0 10.9 4.3 21.3 12 29l99 99c4.5 4.5 10.6 7 17 7s12.5-2.5 17-7l99-99c7.7-7.7 12-18.1 12-29zm-57.9 7l-70.1 70.1-70.1-70.1 140.1 0z"/></svg>');
+const FA_PEN = icon('<svg class="fa-icon fa-pen" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M36.4 353.8c4.1-14.6 11.8-27.9 22.6-38.7l294-294C366.4 7.6 384.8 0 404 0s37.6 7.6 51.1 21.2l35.7 35.7C504.4 70.4 512 88.8 512 108s-7.6 37.6-21.2 51.1l-294 294c-10.7 10.7-24.1 18.5-38.7 22.6L30.4 511.1c-8.3 2.3-17.3 0-23.4-6.2s-8.5-15.1-6.2-23.4L36.4 353.8zM386.8 55.1l-52.9 52.9 70.1 70.1 52.9-52.9c4.6-4.6 7.1-10.7 7.1-17.2s-2.6-12.6-7.1-17.2L421.2 55.1C416.6 50.6 410.4 48 404 48s-12.6 2.6-17.2 7.1zM300 141.9L92.9 349.1c-4.9 4.9-8.4 10.9-10.3 17.6l-24.1 86.9 86.9-24.1c6.6-1.8 12.7-5.4 17.6-10.3L370.1 212 300 141.9z"/></svg>');
+const FA_TRASH = icon('<svg class="fa-icon fa-trash" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M136.2 4.8c4.7-12.5 16.6-20.8 30-20.8l115.6 0c13.3 0 25.3 8.3 30 20.8L328 48 424 48c13.3 0 24 10.7 24 24s-10.7 24-24 24L24 96C10.7 96 0 85.3 0 72S10.7 48 24 48l96 0 16.2-43.2zm-84.6 448L28.7 144 76.9 144 99.5 449.2c.6 8.4 7.6 14.8 16 14.8l217.1 0c8.4 0 15.3-6.5 16-14.8l22.6-305.2 48.1 0-22.9 308.7c-2.5 33.4-30.3 59.3-63.8 59.3l-217.1 0c-33.5 0-61.3-25.9-63.8-59.3z"/></svg>');
+const FA_CODE = icon('<svg class="fa-icon fa-code" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M337.1 16.9c3.9-12.7 17.4-19.7 30-15.8s19.7 17.4 15.8 30l-144 464c-3.9 12.7-17.4 19.7-30 15.8s-19.7-17.4-15.8-30l144-464zM145 135c9.4 9.4 9.4 24.6 0 33.9l-87 87 87 87c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0L7 273c-9.4-9.4-9.4-24.6 0-33.9L111 135c9.4-9.4 24.6-9.4 33.9 0zM431 135c9.4-9.4 24.6-9.4 33.9 0L569 239c9.4 9.4 9.4 24.6 0 33.9L465 377c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9l87-87-87-87c-9.4-9.4-9.4-24.6 0-33.9z"/></svg>');
+const FA_MARKDOWN = icon('<svg class="fa-icon fa-markdown" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M288 80C222.8 80 169.2 109.6 128.1 147.7 89.6 183.5 63 226 49.4 256 63 286 89.6 328.5 128.1 364.3 169.2 402.4 222.8 432 288 432s118.8-29.6 159.9-67.7C486.4 328.5 513 286 526.6 256 513 226 486.4 183.5 447.9 147.7 406.8 109.6 353.2 80 288 80zM95.4 112.6C142.5 68.8 207.2 32 288 32s145.5 36.8 192.6 80.6c46.8 43.5 78.1 95.4 93 131.1 3.3 7.9 3.3 16.7 0 24.6-14.9 35.7-46.2 87.7-93 131.1-47.1 43.7-111.8 80.6-192.6 80.6S142.5 443.2 95.4 399.4c-46.8-43.5-78.1-95.4-93-131.1-3.3-7.9-3.3-16.7 0-24.6 14.9-35.7 46.2-87.7 93-131.1zM288 336c44.2 0 80-35.8 80-80 0-29.6-16.1-55.5-40-69.3-1.4 59.7-49.6 107.9-109.3 109.3 13.8 23.9 39.7 40 69.3 40zm-79.6-88.4c2.5 .3 5 .4 7.6 .4 35.3 0 64-28.7 64-64 0-2.6-.2-5.1-.4-7.6-37.4 3.9-67.2 33.7-71.1 71.1zm45.6-115c10.8-3 22.2-4.5 33.9-4.5 8.8 0 17.5 .9 25.8 2.6 .3 .1 .5 .1 .8 .2 57.9 12.2 101.4 63.7 101.4 125.2 0 70.7-57.3 128-128 128-61.6 0-113-43.5-125.2-101.4-1.8-8.6-2.8-17.5-2.8-26.6 0-11 1.4-21.8 4-32 .2-.7 .3-1.3 .5-1.9 11.9-43.4 46.1-77.6 89.5-89.5z"/></svg>');
+const FA_COMMENTS = icon('<svg class="fa-icon fa-comments" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M51.9 384.9C19.3 344.6 0 294.4 0 240 0 107.5 114.6 0 256 0S512 107.5 512 240 397.4 480 256 480c-36.5 0-71.2-7.2-102.6-20L37 509.9c-3.7 1.6-7.5 2.1-11.5 2.1-14.1 0-25.5-11.4-25.5-25.5 0-4.3 1.1-8.5 3.1-12.2l48.8-89.4zm37.3-30.2c12.2 15.1 14.1 36.1 4.8 53.2l-18 33.1 58.5-25.1c11.8-5.1 25.2-5.2 37.1-.3 25.7 10.5 54.2 16.4 84.3 16.4 117.8 0 208-88.8 208-192S373.8 48 256 48 48 136.8 48 240c0 42.8 15.1 82.4 41.2 114.7z"/></svg>');
+const FA_CHEVRON = icon('<svg class="fa-icon fa-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M207.5 103c9.4-9.4 24.6-9.4 33.9 0l200 200c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0l-183-183-183 183c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9l200-200z"/></svg>');
+const FA_ELLIPSIS = icon('<svg class="fa-icon fa-ellipsis" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M448 256a48 48 0 1 1 -96 0 48 48 0 1 1 96 0zm-176 0a48 48 0 1 1 -96 0 48 48 0 1 1 96 0zM48 304a48 48 0 1 1 0-96 48 48 0 1 1 0 96z"/></svg>');
+const FA_XMARK = icon('<svg class="fa-icon fa-xmark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M7.5 105c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l151 151 151-151c9.4-9.4 24.6-9.4 33.9 0s9.4 24.6 0 33.9l-151 151 151 151c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0l-151-151-151 151c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9l151-151-151-151z"/></svg>');
+const FA_FOLDER_TREE = icon('<svg class="fa-icon fa-folder-tree" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M48 24C48 10.7 37.3 0 24 0S0 10.7 0 24L0 392c0 30.9 25.1 56 56 56l184 0 0-48-184 0c-4.4 0-8-3.6-8-8l0-232 192 0 0-48-192 0 0-88zM385.5 48l31.9 21.3c10.5 7 22.9 10.7 35.5 10.7l75.2 0 0 96-192 0 0-128 49.5 0zM288 48l0 128c0 26.5 21.5 48 48 48l192 0c26.5 0 48-21.5 48-48l0-96c0-26.5-21.5-48-48-48l-75.2 0c-3.2 0-6.2-.9-8.9-2.7L412.1 8.1C404.2 2.8 394.9 0 385.5 0L336 0c-26.5 0-48 21.5-48 48zm97.5 288l33.9 22.6c9.2 6.1 20 9.4 31.1 9.4l77.6 0 0 96-192 0 0-128 49.5 0zM288 336l0 128c0 26.5 21.5 48 48 48l192 0c26.5 0 48-21.5 48-48l0-96c0-26.5-21.5-48-48-48l-77.6 0c-1.6 0-3.1-.5-4.4-1.3l-33.9-22.6c-7.9-5.3-17.1-8.1-26.6-8.1L336 288c-26.5 0-48 21.5-48 48z"/></svg>');
+const FA_COMMIT = icon('<svg class="fa-icon fa-commit" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M288 368a112 112 0 1 0 0-224 112 112 0 1 0 0 224zm158.2-88c-11.6 77-78 136-158.2 136S141.4 357 129.8 280L24 280c-13.3 0-24-10.7-24-24s10.7-24 24-24l105.8 0c11.6-77 78-136 158.2-136s146.6 59 158.2 136L552 232c13.3 0 24 10.7 24 24s-10.7 24-24 24l-105.8 0z"/></svg>');
+const FA_BRANCH = icon('<svg class="fa-icon fa-branch" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M80 112a32 32 0 1 0 0-64 32 32 0 1 0 0 64zm80-32c0 35.8-23.5 66.1-56 76.3l0 75.7 184 0c30.9 0 56-25.1 56-56l0-19.7c-32.5-10.2-56-40.5-56-76.3 0-44.2 35.8-80 80-80s80 35.8 80 80c0 35.8-23.5 66.1-56 76.3l0 19.7c0 57.4-46.6 104-104 104l-184 0 0 75.7c32.5 10.2 56 40.5 56 76.3 0 44.2-35.8 80-80 80S0 476.2 0 432c0-35.8 23.5-66.1 56-76.3l0-199.3C23.5 146.1 0 115.8 0 80 0 35.8 35.8 0 80 0s80 35.8 80 80zm240 0a32 32 0 1 0 -64 0 32 32 0 1 0 64 0zM80 464a32 32 0 1 0 0-64 32 32 0 1 0 0 64z"/></svg>');
+const FA_KEYBOARD = icon('<svg class="fa-icon fa-keyboard" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M64 112c-8.8 0-16 7.2-16 16l0 256c0 8.8 7.2 16 16 16l448 0c8.8 0 16-7.2 16-16l0-256c0-8.8-7.2-16-16-16L64 112zM0 128C0 92.7 28.7 64 64 64l448 0c35.3 0 64 28.7 64 64l0 256c0 35.3-28.7 64-64 64L64 448c-35.3 0-64-28.7-64-64L0 128zM176 320l224 0c8.8 0 16 7.2 16 16l0 16c0 8.8-7.2 16-16 16l-224 0c-8.8 0-16-7.2-16-16l0-16c0-8.8 7.2-16 16-16zm-72-72c0-8.8 7.2-16 16-16l16 0c8.8 0 16 7.2 16 16l0 16c0 8.8-7.2 16-16 16l-16 0c-8.8 0-16-7.2-16-16l0-16zm16-96l16 0c8.8 0 16 7.2 16 16l0 16c0 8.8-7.2 16-16 16l-16 0c-8.8 0-16-7.2-16-16l0-16c0-8.8 7.2-16 16-16zm64 96c0-8.8 7.2-16 16-16l16 0c8.8 0 16 7.2 16 16l0 16c0 8.8-7.2 16-16 16l-16 0c-8.8 0-16-7.2-16-16l0-16zm16-96l16 0c8.8 0 16 7.2 16 16l0 16c0 8.8-7.2 16-16 16l-16 0c-8.8 0-16-7.2-16-16l0-16c0-8.8 7.2-16 16-16zm64 96c0-8.8 7.2-16 16-16l16 0c8.8 0 16 7.2 16 16l0 16c0 8.8-7.2 16-16 16l-16 0c-8.8 0-16-7.2-16-16l0-16zm16-96l16 0c8.8 0 16 7.2 16 16l0 16c0 8.8-7.2 16-16 16l-16 0c-8.8 0-16-7.2-16-16l0-16c0-8.8 7.2-16 16-16zm64 96c0-8.8 7.2-16 16-16l16 0c8.8 0 16 7.2 16 16l0 16c0 8.8-7.2 16-16 16l-16 0c-8.8 0-16-7.2-16-16l0-16zm16-96l16 0c8.8 0 16 7.2 16 16l0 16c0 8.8-7.2 16-16 16l-16 0c-8.8 0-16-7.2-16-16l0-16c0-8.8 7.2-16 16-16zm64 96c0-8.8 7.2-16 16-16l16 0c8.8 0 16 7.2 16 16l0 16c0 8.8-7.2 16-16 16l-16 0c-8.8 0-16-7.2-16-16l0-16zm16-96l16 0c8.8 0 16 7.2 16 16l0 16c0 8.8-7.2 16-16 16l-16 0c-8.8 0-16-7.2-16-16l0-16c0-8.8 7.2-16 16-16z"/></svg>');
+const FA_EYE = icon('<svg class="fa-icon fa-eye" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M288 80C222.8 80 169.2 109.6 128.1 147.7 89.6 183.5 63 226 49.4 256 63 286 89.6 328.5 128.1 364.3 169.2 402.4 222.8 432 288 432s118.8-29.6 159.9-67.7C486.4 328.5 513 286 526.6 256 513 226 486.4 183.5 447.9 147.7 406.8 109.6 353.2 80 288 80zM95.4 112.6C142.5 68.8 207.2 32 288 32s145.5 36.8 192.6 80.6c46.8 43.5 78.1 95.4 93 131.1 3.3 7.9 3.3 16.7 0 24.6-14.9 35.7-46.2 87.7-93 131.1-47.1 43.7-111.8 80.6-192.6 80.6S142.5 443.2 95.4 399.4c-46.8-43.5-78.1-95.4-93-131.1-3.3-7.9-3.3-16.7 0-24.6 14.9-35.7 46.2-87.7 93-131.1zM288 336c44.2 0 80-35.8 80-80 0-29.6-16.1-55.5-40-69.3-1.4 59.7-49.6 107.9-109.3 109.3 13.8 23.9 39.7 40 69.3 40zm-79.6-88.4c2.5 .3 5 .4 7.6 .4 35.3 0 64-28.7 64-64 0-2.6-.2-5.1-.4-7.6-37.4 3.9-67.2 33.7-71.1 71.1zm45.6-115c10.8-3 22.2-4.5 33.9-4.5 8.8 0 17.5 .9 25.8 2.6 .3 .1 .5 .1 .8 .2 57.9 12.2 101.4 63.7 101.4 125.2 0 70.7-57.3 128-128 128-61.6 0-113-43.5-125.2-101.4-1.8-8.6-2.8-17.5-2.8-26.6 0-11 1.4-21.8 4-32 .2-.7 .3-1.3 .5-1.9 11.9-43.4 46.1-77.6 89.5-89.5z"/></svg>');
+const FA_CLOCK = icon('<svg class="fa-icon fa-clock" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M48 106.7L48 56c0-13.3-10.7-24-24-24S0 42.7 0 56L0 168c0 13.3 10.7 24 24 24l112 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-55.3 0c37-57.8 101.7-96 175.3-96 114.9 0 208 93.1 208 208S370.9 464 256 464c-42.5 0-81.9-12.7-114.7-34.5-11-7.3-25.9-4.3-33.3 6.7s-4.3 25.9 6.7 33.3c40.5 26.8 89.1 42.5 141.3 42.5 141.4 0 256-114.6 256-256S397.4 0 256 0C170.3 0 94.4 42.1 48 106.7zM256 128c-13.3 0-24 10.7-24 24l0 104c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65 0-94.1c0-13.3-10.7-24-24-24z"/></svg>');
+const FA_FILE_MINUS = icon('<svg class="fa-icon fa-file-minus" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M64 48l112 0 0 88c0 39.8 32.2 72 72 72l88 0 0 240c0 8.8-7.2 16-16 16L64 464c-8.8 0-16-7.2-16-16L48 64c0-8.8 7.2-16 16-16zM224 67.9l92.1 92.1-68.1 0c-13.3 0-24-10.7-24-24l0-68.1zM64 0C28.7 0 0 28.7 0 64L0 448c0 35.3 28.7 64 64 64l256 0c35.3 0 64-28.7 64-64l0-261.5c0-17-6.7-33.3-18.7-45.3L242.7 18.7C230.7 6.7 214.5 0 197.5 0L64 0zm56 304c-13.3 0-24 10.7-24 24s10.7 24 24 24l144 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-144 0z"/></svg>');
+const FA_FILE_BINARY = icon('<svg class="fa-icon fa-file-binary" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M64 48l112 0 0 88c0 39.8 32.2 72 72 72l88 0 0 240c0 8.8-7.2 16-16 16L64 464c-8.8 0-16-7.2-16-16L48 64c0-8.8 7.2-16 16-16zM224 67.9l92.1 92.1-68.1 0c-13.3 0-24-10.7-24-24l0-68.1zM64 0C28.7 0 0 28.7 0 64L0 448c0 35.3 28.7 64 64 64l256 0c35.3 0 64-28.7 64-64l0-261.5c0-17-6.7-33.3-18.7-45.3L242.7 18.7C230.7 6.7 214.5 0 197.5 0L64 0zm72 256c-30.9 0-56 25.1-56 56l0 48c0 30.9 25.1 56 56 56s56-25.1 56-56l0-48c0-30.9-25.1-56-56-56zm-8 56c0-4.4 3.6-8 8-8s8 3.6 8 8l0 48c0 4.4-3.6 8-8 8s-8-3.6-8-8l0-48zm112-56c-13.3 0-24 10.7-24 24s10.7 24 24 24l0 64c-13.3 0-24 10.7-24 24s10.7 24 24 24l48 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l0-88c0-13.3-10.7-24-24-24l-24 0z"/></svg>');
+const FA_DIAGRAM = icon('<svg class="fa-icon fa-diagram" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M48 80l0 96 96 0 0-96-96 0zM0 80C0 53.5 21.5 32 48 32l96 0c26.5 0 48 21.5 48 48l0 24 128 0 0-24c0-26.5 21.5-48 48-48l96 0c26.5 0 48 21.5 48 48l0 96c0 26.5-21.5 48-48 48l-96 0c-26.5 0-48-21.5-48-48l0-24-128 0 0 24c0 10.4-3.3 20.1-9 28l63 84 90 0c26.5 0 48 21.5 48 48l0 96c0 26.5-21.5 48-48 48l-96 0c-26.5 0-48-21.5-48-48l0-96c0-10.4 3.3-20.1 9-28l-63-84-90 0c-26.5 0-48-21.5-48-48L0 80zM240 336l0 96 96 0 0-96-96 0zM464 80l-96 0 0 96 96 0 0-96z"/></svg>');
+const FA_ALERT = icon('<svg class="fa-icon fa-alert" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M256 512a256 256 0 1 1 0-512 256 256 0 1 1 0 512zm0-464a208 208 0 1 0 0 416 208 208 0 1 0 0-416zm0 336a32 32 0 1 1 0-64 32 32 0 1 1 0 64zm0-256c18.2 0 32.7 15.5 31.4 33.7l-7.4 104c-.9 12.6-11.4 22.3-23.9 22.3-12.6 0-23-9.7-23.9-22.3l-7.4-104C223.3 143.5 237.8 128 256 128z"/></svg>');
+const FA_CIRCLE_CHECK = icon('<svg class="fa-icon fa-circle-check" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M256 512a256 256 0 1 1 0-512 256 256 0 1 1 0 512zm0-464a208 208 0 1 0 0 416 208 208 0 1 0 0-416zm70.7 121.9c7.8-10.7 22.8-13.1 33.5-5.3 10.7 7.8 13.1 22.8 5.3 33.5L243.4 366.1c-4.1 5.7-10.5 9.3-17.5 9.8-7 .5-13.9-2-18.8-6.9l-55.9-55.9c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l36 36 105.6-145.2z"/></svg>');
 
 const $ = (s, r) => (r || document).querySelector(s);
 
@@ -939,6 +1106,7 @@ async function postNote(payload) {
 // foot — so it reads as a channel to Claude, never a PR post.
 function noteCard(n) {
   const d = el('div', 'comment note');
+  if (n.id != null) d.dataset.noteId = n.id;
   const main = el('div', 'comment-main');
   const head = el('div', 'comment-head');
   head.append(el('strong', 'comment-author note-label', 'Private note'));
@@ -954,7 +1122,7 @@ function noteCard(n) {
   head.append(tools);
   const body = el('div', 'comment-body');
   body.textContent = n.body; body.style.whiteSpace = 'pre-wrap';
-  main.append(head, body, el('div', 'note-meta', 'saved locally · Claude can act on it'));
+  main.append(head, body, el('div', 'note-meta', 'Saved locally · Claude can act on it · not posted to GitHub'));
   const gutter = el('div', 'note-gutter'); gutter.innerHTML = FA_PEN;
   d.append(gutter, main);
   return d;
@@ -987,7 +1155,7 @@ function editNote(card, n) {
 }
 
 function deleteNote(card, n, btn) {
-  armDelete(btn, async () => {
+  confirmDelete(btn, 'Delete this private note? This can’t be undone.', async () => {
     const j = await (await api('/api/delete-note', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: n.id }),
@@ -1218,43 +1386,23 @@ function editComment(card, c) {
   bodyEl.after(edit);
 }
 
-// Two-click delete confirm (no native dialog), shared by comments and notes.
-// First click floats a "✓1× ☐2×" step-hint above the trash and arms it (auto-
-// disarms after 3s); the second click swaps the icon for a spinner and runs
-// `perform`, which returns the parsed {ok,detail} (and does the on-success
-// removal itself). `onFail(msg)` surfaces an error and restores the button.
-function armDelete(btn, perform, onFail) {
-  const disarm = () => {
-    clearTimeout(btn._t);
-    btn.dataset.armed = ''; btn.classList.remove('danger'); btn.title = 'Delete';
-    btn.querySelector('.del-hint')?.remove();
-  };
-  if (btn.dataset.armed !== '1') {
-    btn.dataset.armed = '1';
-    btn.classList.add('danger');
-    btn.title = 'Click again to delete';
-    const hint = el('div', 'del-hint');
-    hint.append(el('span', 'step done', '✓ 1×'), el('span', 'step todo', '☐ 2×'));
-    btn.appendChild(hint);
-    btn._t = setTimeout(disarm, 3000);
-    return;
-  }
-  clearTimeout(btn._t);
-  btn.querySelector('.del-hint')?.remove();
+// Delete, shared by comments and notes: the browser's own confirm dialog asks
+// first; on yes the trash icon turns into a spinner and `perform` runs. It
+// returns the parsed {ok,detail} (and does the on-success removal itself).
+// `onFail(msg)` surfaces an error and the button comes back.
+function confirmDelete(btn, question, perform, onFail) {
+  if (!window.confirm(question)) return;
   btn.disabled = true;
   const icon = btn.innerHTML;                       // FA_TRASH, restored on error
   btn.innerHTML = '<span class="del-spin"></span>';
-  const busy = el('div', 'del-hint');
-  busy.append(el('span', 'step todo', 'Deleting…'));
-  btn.appendChild(busy);
-  const restore = msg => { btn.disabled = false; btn.innerHTML = icon; disarm(); onFail(msg); };
+  const restore = msg => { btn.disabled = false; btn.innerHTML = icon; onFail(msg); };
   Promise.resolve(perform())
     .then(j => { if (!j || !j.ok) restore((j && j.detail) || 'delete failed'); })
     .catch(e => restore(String(e.message || e)));
 }
 
 function deleteComment(card, c, btn) {
-  armDelete(btn, async () => {
+  confirmDelete(btn, 'Delete this comment from the pull request on GitHub? This can’t be undone.', async () => {
     const j = await (await api('/api/delete-comment', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: c.id }),
@@ -1393,8 +1541,8 @@ function showReconnect() {
   if (reconnecting) return;
   reconnecting = true;
   const ov = el('div', 'reconnect-overlay');
-  const box = el('div', 'reconnect-box');
-  box.innerHTML = FA_REFRESH + ' Reconnecting…';
+  const box = el('div', 'reconnect-box glass');
+  box.innerHTML = FA_REFRESH + '<span>Reconnecting…</span>';
   ov.append(box);
   document.body.append(ov);
   let tries = 0;
@@ -1406,8 +1554,12 @@ function showReconnect() {
     // Keep probing so it auto-recovers if the server returns, but stop
     // pretending it's momentary: after ~15s it's stopped, not blinking —
     // say what to do about it (the server no longer restarts itself on drift).
-    if (++tries === 7)
-      box.textContent = 'Server stopped — ask Claude to restart the deskcheck server.';
+    if (++tries === 7) {
+      box.classList.add('stopped');
+      box.innerHTML = FA_ALERT + '<span><span class="rb-title">Review server stopped</span>'
+        + '<span class="rb-body">Ask Claude to restart the deskcheck server. This page '
+        + 'reloads once it’s back.</span></span>';
+    }
     setTimeout(probe, 2000);
   };
   setTimeout(probe, 1000);
@@ -1461,9 +1613,60 @@ function coverEntries(sec) {
   return out;
 }
 
-function dots(d) {
-  const v = Math.max(1, Math.min(5, d || 1));
-  return '●'.repeat(v) + '○'.repeat(5 - v);
+// Difficulty as a pentagon: five wedges filled clockwise from the top. A
+// reviewed section is a solid pentagon with a check (in the accent color).
+const PENT_WEDGES = ['M12.85 11.73L12.71 3.56L20.66 9.34Z', 'M13.38 13.35L21.1 10.69L18.06 20.04Z',
+  'M12 14.35L16.91 20.87L7.09 20.87Z', 'M10.62 13.35L5.94 20.04L2.9 10.69Z', 'M11.15 11.73L3.34 9.34L11.29 3.56Z'];
+// The unsectioned files have no difficulty yet: instead of a made-up rating, a
+// slow lap lights one wedge at a time.
+const PENT_LAP = 6;  // seconds per lap
+function pentagon(sec, done) {
+  const unrated = sec.id === '_unsectioned';
+  const v = Math.max(1, Math.min(5, sec.difficulty || 1));
+  if (unrated && !done) {
+    const label = 'Difficulty not rated yet';
+    return '<svg class="pentagon unrated" viewBox="0 0 24 24" role="img" aria-label="' + label
+      + '"><title>' + label + '</title>' + PENT_WEDGES.map((d, i) =>
+        '<path d="' + d + '" stroke-width=".7" stroke-linejoin="round" style="animation-delay:'
+        + (i * PENT_LAP / 5 - PENT_LAP) + 's"/>').join('') + '</svg>';
+  }
+  const inner = done
+    ? '<path d="M12 2.3L22.08 9.62L18.23 21.48L5.77 21.48L1.92 9.62Z" fill="var(--done)" stroke="var(--done)" stroke-width="1.6" stroke-linejoin="round"/>'
+      + '<path d="M8.3 13.3L10.9 15.9L15.8 10.5" fill="none" stroke="var(--on-done)" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>'
+    : PENT_WEDGES.map((d, i) => {
+        const c = i < v ? 'var(--difficulty)' : 'var(--difficulty-empty)';
+        return '<path d="' + d + '" fill="' + c + '" stroke="' + c + '" stroke-width=".7" stroke-linejoin="round"/>';
+      }).join('');
+  const label = (done ? 'Reviewed · difficulty ' : 'Difficulty ') + v + ' of 5';
+  return '<svg class="pentagon" viewBox="0 0 24 24" role="img" aria-label="' + label + '"><title>'
+    + label + '</title>' + inner + '</svg>';
+}
+
+// A path as "dir/" (quiet) + "name" (strong); textContent stays the full path.
+function pathLabel(cls, path) {
+  const c = el('code', cls);
+  const cut = path.lastIndexOf('/') + 1;
+  if (cut) c.append(el('span', 'dir', path.slice(0, cut)));
+  c.append(path.slice(cut));
+  return c;
+}
+
+// The expand / review capsule: left half opens and closes `container`, right
+// half is the mark button. size: 'sm' hunk, '' file, 'lg' section (labelled).
+function capsule(container, mark, size) {
+  const cap = el('div', 'capsule' + (size ? ' ' + size : ''));
+  const tog = el('button', 'cap-toggle');
+  tog.type = 'button';
+  tog.innerHTML = FA_CHEVRON;
+  tog.title = 'Collapse / expand';
+  tog.onclick = ev => {
+    ev.stopPropagation();
+    // folding from below (a section's capsule sits after its body) would leave
+    // you wherever the page lands; keep what you just folded in view
+    if (container.classList.toggle('collapsed')) container.scrollIntoView({ block: 'nearest' });
+  };
+  cap.append(tog, mark);
+  return cap;
 }
 
 async function toggle(key) {
@@ -1484,16 +1687,21 @@ async function toggle(key) {
 // an arbitrary spot from the layout shift. block:'nearest' scrolls the
 // minimum needed — zero when the header is already visible.
 function scrollToCollapsed(btn, key) {
-  if (!key.startsWith('file:') || !state[key]) return;
+  if (!/^(file|section):/.test(key) || !state[key]) return;
   const node = btn.closest('[data-key]');
   if (node) node.scrollIntoView({ block: 'nearest' });
 }
 
-function markBtn(key) {
+function markBtn(key, label) {
   const b = el('button', 'mark');
+  b.type = 'button';
   b.dataset.markFor = key;
   const level = key.split(':')[0];
   b.innerHTML = FA_CHECK;
+  if (label) {
+    b.append(el('span', 'when-off', 'Mark ' + level + ' reviewed'),
+             el('span', 'when-on', level[0].toUpperCase() + level.slice(1) + ' reviewed'));
+  }
   b.title = 'Mark ' + level + ' reviewed';
   b.onclick = async ev => {
     ev.stopPropagation();
@@ -1632,7 +1840,7 @@ function hunkBlock(file, h, standalone, noMark) {
   }
   const head = el('div', 'hunk-head');
   if (standalone) {
-    head.append(el('code', 'file-path', file));
+    head.append(pathLabel('file-path', file));
     const wb = wipBadge(file);
     if (wb) head.append(wb);
     const gl = ghFileLink(file);
@@ -1642,14 +1850,14 @@ function hunkBlock(file, h, standalone, noMark) {
   head.append(el('code', 'hunk-header', h.header));
   const hunkCb = commentBadge(commentsInHunk(file, h));
   if (hunkCb) head.append(hunkCb);
-  if (!noMark) head.append(markBtn(key));
+  if (!noMark) head.append(capsule(div, markBtn(key), 'sm'));
   const body = el('div', 'hunk-body');
   body.dataset.hunkFile = file;
   body.dataset.hunkId = h.id;
   // Size the placeholder from the hunk's new-side line count so jumps and the
   // scrollbar are computed against near-real heights before content loads.
   const m = /\+\d+(?:,(\d+))?/.exec(h.header);
-  body.style.minHeight = ((m ? +(m[1] || 1) : 8) * 20 + 10) + 'px';
+  body.style.minHeight = ((m ? +(m[1] || 1) : 8) * 21 + 12) + 'px';
   body.innerHTML = '<div class="empty">Loading diff…</div>';
   io.observe(body);
   div.append(head, body);
@@ -1662,6 +1870,7 @@ function hunkBlock(file, h, standalone, noMark) {
 // Render a thread as its root comment card plus indented reply cards.
 function threadBlock(thread, rootNote) {
   const wrap = el('div', 'thread');
+  if (thread.root.id != null) wrap.dataset.threadId = thread.root.id;
   if (thread.root.resolved) wrap.classList.add('resolved');
   // Always build the bar + inner; CSS shows the bar and hides the inner only
   // when .resolved (and .open re-expands). This makes resolve a pure class
@@ -1871,41 +2080,54 @@ function fileBlock(path) {
     // Sectioned but no longer differing from target — retired, not reviewable.
     const div = el('div', 'file gone');
     const head = el('div', 'file-head');
-    head.append(el('code', 'file-path', path), el('span', 'muted', 'no longer in diff'));
+    head.append(pathLabel('file-path', path), el('span', 'tag plain', 'no longer in diff'));
     div.append(head);
+    // its comments and notes outlive the diff, so none silently vanish
+    (threadsByFile[path] || []).forEach(t => div.append(threadBlock(t,
+      t.root.line ? 'line ' + t.root.line + ', file no longer in diff' : 'file comment')));
+    (notesByFile[path] || []).forEach(n => div.append(noteCard(n)));
     return div;
   }
   const key = 'file:' + path + ':' + ((DATA.files[path] || {}).hash || '');
   const div = el('div', 'file');
   div.dataset.key = key;
   const head = el('div', 'file-head');
-  head.append(el('code', 'file-path', path));
-  const wb = wipBadge(path);
-  if (wb) head.append(wb);
+  head.append(pathLabel('file-path', path));
   const gl = ghFileLink(path);
   if (gl) head.append(gl);
   head.append(copyBtn(path));
+  const wb = wipBadge(path);
+  if (wb) head.append(wb);
   const fileCb = commentBadge(commentsInFile(path));
   if (fileCb) head.append(fileCb);
   const staleMark = Object.keys(state).some(k =>
     k.startsWith('file:' + path + ':') && k !== key && state[k]);
   const isStale = staleMark && !state[key];
-  if (isStale) head.append(el('span', 'stale', 'changed since review'));
+  if (isStale) {
+    const st = el('span', 'stale');
+    st.innerHTML = FA_CLOCK;
+    st.append('changed since review');
+    head.append(st);
+  }
   // A brand-new single-hunk file, or a binary: file and hunk are the same
   // review unit — the file button does both and the hunk button is suppressed.
   const r0 = hunkRange(hunks[0].header);
   const newSingle = hunks.length === 1 && r0 && r0.o === 0 && r0.ol === 0;
   const isBinary = hunks.length === 1 && hunks[0].binary;
   const single = newSingle || isBinary;
-  const label = el('span', 'muted');
-  if (newSingle) { label.innerHTML = FA_NEW_FILE; label.title = 'new file'; }
-  else if (isBinary) label.textContent = 'binary';
-  else label.textContent = hunks.length + (hunks.length === 1 ? ' hunk' : ' hunks');
-  head.append(label);
-  // Markdown gets a Code | Rendered switch and opens rendered (a modified doc's
+  const deleted = hunks.length === 1 && r0 && r0.n === 0 && r0.nl === 0;
+  const kind = (cls, icn, text) => {
+    const t = el('span', 'tag ' + cls);
+    t.innerHTML = icn;
+    t.append(text);
+    head.append(t);
+  };
+  if (newSingle) kind('added', FA_NEW_FILE, 'new file');
+  else if (isBinary) kind('plain', FA_FILE_BINARY, 'binary');
+  else if (deleted) kind('deleted', FA_FILE_MINUS, 'deleted');
+  // Markdown gets a Rendered | Code switch and opens rendered (a modified doc's
   // rendered view is a rich diff). A stale file opens on code so its
   // changes-since-review delta stays front and center.
-  const deleted = hunks.length === 1 && r0 && r0.n === 0 && r0.nl === 0;
   const mdBody = /\.md$/i.test(path) && !isBinary && !deleted
     ? markdownView(div, head, path, !isStale) : null;
   const mb = markBtn(key);
@@ -1918,7 +2140,9 @@ function fileBlock(path) {
       scrollToCollapsed(mb, key);
     };
   }
-  head.append(mb);
+  head.append(el('span', 'spacer'));
+  if (!single) head.append(el('span', 'hunks', hunks.length + (hunks.length === 1 ? ' hunk' : ' hunks')));
+  head.append(capsule(div, mb));
   const body = el('div', 'file-body');
   // Interleave expandable gaps: file-start → first hunk, and between hunks.
   // Both are bounded by the hunk headers (old/new advance together in unchanged
@@ -1950,10 +2174,14 @@ function fileBlock(path) {
     // show only what changed since the reviewer's mark-time snapshot,
     // with a toggle back to the full diff
     const bar = el('div', 'delta-bar');
-    bar.append(el('span', '', 'Showing changes since your review'));
+    const said = el('span');
+    bar.append(said);
     const tog = el('button', 'delta-toggle');
-    const setTogLabel = on => tog.innerHTML = FA_DIFF + '<span>'
-      + (on ? 'Show full diff' : 'Show changes since review') + '</span>';
+    const setTogLabel = on => {
+      said.textContent = on ? 'Showing changes since your review'
+                            : 'Showing the full diff · changed since your review';
+      tog.innerHTML = FA_DIFF + '<span>' + (on ? 'Show full diff' : 'Show changes since review') + '</span>';
+    };
     setTogLabel(true);
     tog.onclick = ev => {
       ev.stopPropagation();
@@ -2035,6 +2263,7 @@ function markdownView(fileDiv, head, path, rendered) {
   const mk = (icon, title, on) => {
     const b = el('button');
     b.type = 'button'; b.innerHTML = icon; b.title = title;
+    b.append(title);
     b.setAttribute('aria-label', title);
     b.onclick = ev => {
       ev.stopPropagation();                        // header click would collapse
@@ -2045,7 +2274,7 @@ function markdownView(fileDiv, head, path, rendered) {
   };
   const code = mk(FA_CODE, 'Code', false);
   const md = mk(FA_MARKDOWN, 'Rendered', true);
-  group.append(code, md);
+  group.append(md, code);
   head.append(group);
   show(rendered);
   if (DATA.preview) {
@@ -2114,32 +2343,42 @@ function sinceGroups() {
   return groups;
 }
 
+// A commit subject that names files ("move a/b.py to c/b.py"): the paths stay
+// strong and the words around them go quiet, so the files stand out. A subject
+// with no paths in it reads as plain text.
+const PATHISH = /^[\w.@~-]*\/[\w./@~-]*[\w-]$|^[\w@~-]+\.[A-Za-z]\w{0,7}$/;
+function commitTitle(title) {
+  const t = el('span', 'since-title');
+  const words = title.split(/(\s+)/);
+  if (!words.some(w => PATHISH.test(w))) { t.textContent = title; return t; }
+  words.forEach(w => t.append(PATHISH.test(w) || !w.trim() ? w : el('span', 'quiet', w)));
+  return t;
+}
+
 // "3 new commits", the count in a pill. Without a commit (only uncommitted or
 // rewritten files) there's no count to show.
 function sinceTitle(into, groups) {
   const n = groups.filter(g => g.sha).length;
   if (!n) { into.textContent = 'New since review'; return; }
   into.textContent = '';
-  into.append(el('span', 'count-pill', String(n)), n === 1 ? 'new commit' : 'new commits');
+  into.append(el('span', 'count-pill', String(n)), n === 1 ? ' new commit' : ' new commits');
 }
 
 function sinceBlock(sec, groups) {
   const wrap = el('section', 'sec since');
   wrap.id = 'sec-' + sec.id;
   const head = el('div', 'sec-head');
+  const meta = el('div', 'sec-meta');
+  meta.innerHTML = FA_COMMIT;
+  const n = sec.files.length;
+  meta.append(el('span', '', 'New since review  ·  ' + n + (n === 1 ? ' file' : ' files')));
   const h2 = el('h2');
   sinceTitle(h2, groups);
-  head.append(h2);
-  const n = sec.files.length;
-  head.append(el('span', 'muted', n + (n === 1 ? ' file' : ' files')));
+  head.append(meta, h2, el('p', 'summary', 'Files changed since you reviewed them, by '
+    + 'commit. Marking one here marks it below too.'));
   const body = el('div', 'sec-body');
-  body.append(el('p', 'summary', 'Files that changed after you finished reviewing '
-    + 'them, under the commit that changed them last. A file you marked whole '
-    + 'shows only what is new since then. Marks here are the same marks as in '
-    + 'the sections below.'));
   groups.forEach(g => body.append(sinceGroup(g)));
   wrap.append(head, body);
-  collapsible(wrap, head);
   return wrap;
 }
 
@@ -2147,11 +2386,12 @@ function sinceGroup(g) {
   const div = el('div', 'since-group');
   const head = el('div', 'since-head');
   if (g.sha) {
+    head.innerHTML = FA_COMMIT;
     const pill = el('span', 'sha-pill');
     pill.append(el('code', 'sha', g.sha.slice(0, 7)), copyBtn(g.sha, 'Copy commit SHA'));
     head.append(pill);
   }
-  head.append(el('span', 'since-title', g.title));
+  head.append(commitTitle(g.title));
   div.append(head);
   if (g.note) div.append(el('p', 'summary', g.note));
   if (g.sha) {
@@ -2210,35 +2450,63 @@ function loadCommitDiff(pane, sha) {
     });
 }
 
-function sectionBlock(sec) {
+function sectionBlock(sec, idx, total) {
   const key = 'section:' + sec.id;
   const wrap = el('section', sec.id === '_unsectioned' ? 'sec unsectioned' : 'sec');
   wrap.dataset.key = key;
   wrap.id = 'sec-' + sec.id;
   const head = el('div', 'sec-head');
-  head.append(el('h2', '', sec.title));
-  head.append(el('span', 'dots', dots(sec.difficulty)));
-  const secCb = commentBadge(commentsInSection(sec));
-  if (secCb) head.append(secCb);
+  const meta = el('div', 'sec-meta');
+  meta.dataset.pentFor = key;
+  meta.innerHTML = pentagon(sec, false);
+  const nf = new Set([...(sec.files || []), ...(sec.extra_hunks || []).map(e => e.file)]).size;
+  const nh = coverEntries(sec).length;
+  // the section's comment count rides right next to its pentagon; it opens
+  // the comments drawer
+  // once every thread in it is resolved the badge stays, faded, a check for
+  // its count, so finished discussion can still be found
+  const threads = sectionComments(sec).filter(x => x.kind === 'comment').length;
+  let secCb = commentBadge(commentsInSection(sec));
+  if (!secCb && threads) {
+    secCb = el('span', 'comment-badge all-resolved');
+    secCb.innerHTML = FA_COMMENTS + FA_CHECK;
+    secCb.title = threads === 1 ? 'Its comment thread is resolved' : 'All ' + threads + ' comment threads resolved';
+  }
+  if (secCb) {
+    secCb.setAttribute('role', 'button');
+    secCb.tabIndex = 0;
+    secCb.title += ' · click to open the comments';
+    secCb.onclick = ev => {
+      ev.stopPropagation();
+      const item = document.querySelector('[data-nav-for="section:' + sec.id + '"]');
+      if (item) openDrawer(item, sec, 'comments');
+    };
+    keyActivate(secCb);
+    meta.append(secCb);
+  }
+  meta.append(el('span', '', (idx ? 'Section ' + idx + ' of ' + total + '  ·  ' : '')
+    + nf + (nf === 1 ? ' file' : ' files') + '  ·  ' + nh + (nh === 1 ? ' hunk' : ' hunks')));
+  head.append(meta, el('h2', '', sec.title));
+  if (sec.summary) head.append(el('p', 'summary', sec.summary));
   const body = el('div', 'sec-body');
-  if (sec.summary) body.append(el('p', 'summary', sec.summary));
 
   // Section diagram, when Claude drew one for this section (hard sections only).
   // Server-inlined from <workspace>/diagrams/<id>.svg, so there's nothing to
-  // wait for; collapsed by default — it's orientation, not the review itself.
+  // wait for; folded by default — it's orientation, not the review itself.
   const svg = (DATA.diagrams || {})[sec.id];
   if (svg) {
     const diagram = el('details', 'section-diagram');
     const dbody = el('div', 'diagram-body');
     dbody.innerHTML = svg;
     const dsum = el('summary');
+    dsum.innerHTML = FA_DIAGRAM;
     dsum.append(el('span', '', 'Diagram'));
+    dsum.insertAdjacentHTML('beforeend', FA_CHEVRON);
     diagram.append(dsum, dbody);
     body.append(diagram);
   }
 
-  // The sidebar's per-section file tree is the file index (see navItem), so
-  // there's no list/toggle here — just render the diffs.
+  // The side bar's files drawer is the file index, so the body is just diffs.
   (sec.files || []).forEach(f => body.append(fileBlock(f)));
   (sec.extra_hunks || []).forEach(e => {
     const h = findHunk(e);
@@ -2246,10 +2514,12 @@ function sectionBlock(sec) {
     body.append(hunkBlock(e.file, h, true));
   });
 
-  head.append(markBtn(key));
-
-  wrap.append(head, body);
-  collapsible(wrap, head);
+  // the section's capsule closes it, at the end: you mark it when you've read it
+  const end = el('div', 'sec-end');
+  const rule = el('div', 'sec-rule');
+  rule.append(el('i', 'got'), el('i', 'gap'));
+  end.append(rule, el('span', 'sec-count'), capsule(wrap, markBtn(key, true), 'lg'));
+  wrap.append(head, body, end);
   return wrap;
 }
 
@@ -2284,7 +2554,7 @@ function fileTree(paths) {
 // Render dirs (folder rows) then files (clickable leaves), indented by depth.
 // Single-child dir chains collapse into one row (src/components/…), GitHub-style.
 function renderTree(node, sec, wrap, depth) {
-  const pad = d => (d * 12 + 4) + 'px';
+  const pad = d => (d * 14 + 6) + 'px';
   for (let [name, child] of Object.entries(node.dirs)) {
     let label = name;
     while (Object.keys(child.dirs).length === 1 && child.files.length === 0) {
@@ -2301,12 +2571,14 @@ function renderTree(node, sec, wrap, depth) {
   for (const f of node.files) {
     const item = el('div', 'nav-file');
     item.dataset.fileReview = f.path;
-    item.style.paddingLeft = (depth * 12 + 12) + 'px'; // +8 over pad(): files have no leading icon, align under folder labels
+    item.classList.toggle('reviewed', fileReviewed(f.path));
+    item.style.paddingLeft = pad(depth);
     item.title = f.path;
+    const ck = el('span', 'ck');
+    ck.innerHTML = FA_CHECK;
     // nf-name is direction:rtl (for a left-side ellipsis); LRMs keep leading or
     // trailing punctuation in place, so __main__.py doesn't render as main__.py__.
-    item.append(el('span', 'nf-name', '\u200E' + f.name + '\u200E'));
-    item.insertAdjacentHTML('beforeend', FA_CHECK);
+    item.append(ck, el('span', 'nf-name', '‎' + f.name + '‎'));
     item.onclick = ev => { ev.stopPropagation(); jumpToFile(sec.id, f.path); };
     keyActivate(item);
     wrap.append(item);
@@ -2326,43 +2598,238 @@ function keyActivate(n) {
 }
 
 function navItem(sec) {
-  const a = el('a', sec.id === '_unsectioned' ? 'nav-item unsectioned' : 'nav-item');
+  const a = el('div', sec.id === '_unsectioned' ? 'nav-item unsectioned' : 'nav-item');
   a.dataset.navFor = 'section:' + sec.id;
   keyActivate(a);
-  a.setAttribute('aria-expanded', 'false');
-  const t = el('div', 't', sec.title);
+  const icon = el('div', 'nav-icon');
+  icon.innerHTML = sec.id === '_since' ? FA_COMMIT : pentagon(sec, false);
+  const main = el('div', 'nav-main');
   const row = el('div', 'nav-title-row');
-  row.append(t);
-  row.insertAdjacentHTML('beforeend', FA_CHECK);
-  a.append(row);
-  const meta = el('div', 'meta');
-  meta.append(el('span', 'dots', dots(sec.difficulty)));
-  meta.append(el('span', 'prog', ''));
-  a.append(meta);
+  const more = el('button', 'nav-more');
+  more.type = 'button';
+  more.innerHTML = FA_ELLIPSIS;
+  more.title = 'More';
+  more.setAttribute('aria-haspopup', 'menu');
+  more.onclick = ev => { ev.stopPropagation(); openNavMenu(a, sec, more); };
+  row.append(el('div', 't', sec.title), more);
+  const meter = el('div', 'meter');
   const bar = el('div', 'bar');
-  bar.append(el('i', ''));
-  a.append(bar);
-  const filesWrap = el('div', 'nav-files');
-  const paths = [...(sec.files || [])];
-  (sec.extra_hunks || []).forEach(e => {
-    if (!paths.includes(e.file)) paths.push(e.file);
-  });
-  renderTree(fileTree(paths), sec, filesWrap, 0);
-  a.append(filesWrap);
+  bar.append(el('i'));
+  meter.append(bar, el('span', 'total', ''));
+  main.append(row, meter);
+  a.append(icon, main);
   a.onclick = () => {
-    // accordion: opening this section's file list closes any other open one
-    const opening = !a.classList.contains('files-open');
-    document.querySelectorAll('.nav-item.files-open').forEach(n => {
-      n.classList.remove('files-open');
-      n.setAttribute('aria-expanded', 'false');
-    });
-    if (opening) a.classList.add('files-open');
-    a.setAttribute('aria-expanded', String(opening));
     const s = document.getElementById('sec-' + sec.id);
     s.classList.remove('collapsed');
-    s.scrollIntoView();
+    s.scrollIntoView({ block: 'start' });
+    pinSection(s);
   };
   return a;
+}
+
+const secPaths = sec => {
+  const paths = [...(sec.files || [])];
+  (sec.extra_hunks || []).forEach(e => { if (!paths.includes(e.file)) paths.push(e.file); });
+  return paths;
+};
+
+// Every mark that makes a section fully reviewed: each of its files, the hunks
+// it borrows from files it doesn't own, then the section itself (last, so the
+// coverage line never flashes on the way). "New since review" has no mark of
+// its own; its files are the whole of it.
+function sectionMarks(sec) {
+  return [...(sec.files || []).map(fileKey),
+          ...(sec.extra_hunks || []).map(e => [e.file, findHunk(e)])
+            .filter(([, h]) => h).map(([f, h]) => hunkKey(f, h)),
+          ...(sec.id === '_since' ? [] : ['section:' + sec.id])];
+}
+async function markSectionEverything(sec) {
+  for (const key of sectionMarks(sec)) if (!state[key]) await toggle(key);
+}
+
+// The ••• menu on a section row: show its files, or mark all of it reviewed.
+function openNavMenu(item, sec, btn) {
+  const menu = $('#nav-menu');
+  if (menu.classList.contains('open') && menu._for === item) { closeNavMenu(); return; }
+  closeNavMenu();
+  menu.replaceChildren();
+  const show = el('button');
+  show.type = 'button';
+  show.setAttribute('role', 'menuitem');
+  show.innerHTML = FA_FOLDER_TREE;
+  show.append(el('span', '', 'Show files'), el('span', 'cnt', String(secPaths(sec).length)));
+  show.onclick = ev => { ev.stopPropagation(); closeNavMenu(); openDrawer(item, sec, 'files'); };
+  const talk = el('button');
+  talk.type = 'button';
+  talk.setAttribute('role', 'menuitem');
+  talk.innerHTML = FA_COMMENTS;
+  const nc = sectionComments(sec).length;
+  talk.append(el('span', '', nc ? 'Show comments' : 'No comments'), el('span', 'cnt', nc ? String(nc) : ''));
+  talk.disabled = !nc;
+  talk.onclick = ev => { ev.stopPropagation(); closeNavMenu(); openDrawer(item, sec, 'comments'); };
+  const all = el('button');
+  all.type = 'button';
+  all.setAttribute('role', 'menuitem');
+  all.innerHTML = FA_CIRCLE_CHECK;
+  const left = sectionMarks(sec).filter(k => !state[k]).length;
+  all.append(el('span', '', left ? 'Mark everything reviewed' : 'Everything reviewed'));
+  all.disabled = !left;
+  all.onclick = async ev => { ev.stopPropagation(); closeNavMenu(); await markSectionEverything(sec); };
+  menu.append(show, talk, all);
+  placeMenu(menu, btn);
+  menu._for = item;
+  menu.classList.add('open');
+  btn.classList.add('on');
+  show.focus();
+}
+
+// Menus open to the right of the ••• that opened them, top-aligned with it,
+// flipped up when they'd run off the bottom of the window.
+function placeMenu(menu, btn) {
+  const r = btn.getBoundingClientRect();
+  menu.style.left = (r.right + 10) + 'px';
+  menu.style.top = '0px';
+  menu.classList.add('open');
+  const h = menu.offsetHeight;
+  menu.style.top = Math.max(8, Math.min(r.top - 6, innerHeight - h - 12)) + 'px';
+}
+
+// The footer's ••• menu: appearance today.
+function openFootMenu(btn) {
+  const menu = $('#nav-menu');
+  if (menu.classList.contains('open') && menu._for === btn) { closeNavMenu(); return; }
+  closeNavMenu();
+  closeDrawer();
+  menu.replaceChildren(el('span', 'menu-label panel-label', 'Appearance'));
+  const seg = el('div', 'theme-seg');
+  seg.setAttribute('role', 'radiogroup');
+  seg.setAttribute('aria-label', 'Light / Dark mode');
+  const pref = document.documentElement.dataset.themePref || 'auto';
+  [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']].forEach(([val, label]) => {
+    const b = el('button', val === pref ? 'on' : '', label);
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(val === pref));
+    if (val === 'auto') b.title = 'Follow the system setting';
+    b.onclick = ev => {
+      ev.stopPropagation();
+      document.cookie = 'deskcheck-theme=' + val + '; path=/; max-age=31536000; SameSite=Lax';
+      window.applyTheme();
+      seg.querySelectorAll('button').forEach(o => {
+        o.classList.toggle('on', o === b);
+        o.setAttribute('aria-checked', String(o === b));
+      });
+    };
+    seg.append(b);
+  });
+  menu.append(seg);
+  placeMenu(menu, btn);
+  menu._for = btn;
+  btn.classList.add('on');
+  seg.querySelector('.on')?.focus();
+}
+function closeNavMenu() {
+  const menu = $('#nav-menu');
+  menu.classList.remove('open');
+  if (menu._for?.id === 'foot-more') menu._for.classList.remove('on');
+  else if (menu._for && !menu._for.classList.contains('drawer-open'))
+    menu._for.querySelector('.nav-more')?.classList.remove('on');
+  menu._for = null;
+}
+
+// Every comment thread and private note in a section, in file order then line.
+function sectionComments(sec) {
+  const order = secPaths(sec);
+  const inSec = (path, c) => (sec.files || []).includes(path)
+    || (sec.extra_hunks || []).some(e => {
+      if (e.file !== path) return false;
+      const h = findHunk(e);
+      return h && commentInHunk(c, h);
+    });
+  const out = [];
+  Object.entries(threadsByFile).forEach(([path, ts]) => ts.forEach(t => {
+    if (inSec(path, t.root)) out.push({ kind: 'comment', path, line: t.root.line, t });
+  }));
+  Object.entries(notesByFile).forEach(([path, ns]) => ns.forEach(n => {
+    if (inSec(path, n)) out.push({ kind: 'note', path, line: n.line, n });
+  }));
+  return out.sort((a, b) => (order.indexOf(a.path) - order.indexOf(b.path))
+    || ((a.line ?? 0) - (b.line ?? 0)));
+}
+
+// Scroll to a comment or note in the review, unfolding whatever hides it.
+function jumpToComment(sec, x) {
+  const sel = x.kind === 'note' ? '[data-note-id="' + x.n.id + '"]' : '[data-thread-id="' + x.t.root.id + '"]';
+  const node = document.querySelector('#sec-' + sec.id + ' ' + sel) || document.querySelector(sel);
+  if (!node) { jumpToFile(sec.id, x.path); return; }
+  for (let p = node; p; p = p.parentElement) p.classList?.remove('collapsed');
+  if (node.classList.contains('resolved')) node.classList.add('open');
+  node.scrollIntoView({ block: 'center' });
+  replay(node, 'flash');
+}
+
+function renderComments(sec, list) {
+  const items = sectionComments(sec);
+  if (!items.length) { list.append(el('div', 'fd-empty', 'No comments in this section.')); return; }
+  items.forEach(x => {
+    const row = el('div', 'fd-comment' + (x.kind === 'note' ? ' note' : '')
+      + (x.kind === 'comment' && x.t.root.resolved ? ' resolved' : ''));
+    row.innerHTML = x.kind === 'note' ? FA_PEN : FA_COMMENTS;
+    const main = el('div', 'fc-main');
+    main.append(el('span', 'fc-where', x.path + (x.line != null ? ':' + x.line : '')));
+    const who = el('span', 'fc-who', x.kind === 'note' ? 'Private note' : x.t.root.author);
+    if (x.kind === 'comment') {
+      const more = [x.t.replies.length && x.t.replies.length + (x.t.replies.length === 1 ? ' reply' : ' replies'),
+                    x.t.root.resolved && 'resolved'].filter(Boolean);
+      if (more.length) who.append(el('span', 'muted', ' · ' + more.join(' · ')));
+    }
+    main.append(who, el('span', 'fc-text', (x.kind === 'note' ? x.n.body : x.t.root.body) || ''));
+    row.append(main);
+    row.title = x.path + (x.line != null ? ':' + x.line : '');
+    row.onclick = ev => { ev.stopPropagation(); jumpToComment(sec, x); };
+    keyActivate(row);
+    list.append(row);
+  });
+}
+
+// The drawer: a second glass panel beside the bar, its pointer aimed at the
+// section it lists. One element in two modes (its files, or its comments), so
+// opening either replaces whatever was open.
+function openDrawer(item, sec, mode = 'files') {
+  closeDrawer();
+  const d = $('#files-drawer');
+  const list = $('.fd-list', d);
+  list.replaceChildren();
+  const label = mode === 'comments' ? 'Comments' : 'Files';
+  $('.fd-label', d).textContent = label;
+  d.setAttribute('aria-label', label);
+  if (mode === 'comments') renderComments(sec, list);
+  else renderTree(fileTree(secPaths(sec)), sec, list, 0);
+  const nav = $('#nav').getBoundingClientRect();
+  d.style.left = (nav.right + 24) + 'px';
+  d.style.top = nav.top + 'px';
+  d.style.height = nav.height + 'px';
+  d._for = item;
+  item.classList.add('drawer-open');
+  item.querySelector('.nav-more').classList.add('on');
+  d.classList.add('open');
+  placePointer();
+  list.querySelector('.nav-file, .fd-comment')?.focus();
+}
+function placePointer() {
+  const d = $('#files-drawer');
+  if (!d._for) return;
+  const dr = d.getBoundingClientRect(), ir = d._for.getBoundingClientRect();
+  const y = Math.min(Math.max(ir.top + ir.height / 2 - dr.top - 14, 18), dr.height - 46);
+  $('.fd-pointer', d).style.top = y + 'px';
+}
+function closeDrawer() {
+  const d = $('#files-drawer');
+  if (!d._for) return;
+  d._for.classList.remove('drawer-open');
+  d._for.querySelector('.nav-more')?.classList.remove('on');
+  d._for = null;
+  d.classList.remove('open');
 }
 
 // Whether each thing was finished as of the last applyState. A moment plays
@@ -2398,6 +2865,14 @@ function applyState() {
     b.classList.toggle('on', !!state[b.dataset.markFor]));
   document.querySelectorAll('[data-file-review]').forEach(n =>
     n.classList.toggle('reviewed', fileReviewed(n.dataset.fileReview)));
+  document.querySelectorAll('[data-pent-for]').forEach(n => {
+    const sec = DATA.sections.find(x => 'section:' + x.id === n.dataset.pentFor);
+    if (sec) $('svg', n).outerHTML = pentagon(sec, !!state[n.dataset.pentFor]);
+  });
+  const setMeter = (item, done, total) => {
+    $('.total', item).textContent = total;
+    $('.bar i', item).style.transform = 'translateX(' + ((total ? done / total : 0) * 100 - 100) + '%)';
+  };
   const overall = new Map();
   DATA.sections.forEach(sec => {
     const entries = coverEntries(sec);
@@ -2405,44 +2880,60 @@ function applyState() {
     const done = entries.filter(en => en.covered).length;
     const item = document.querySelector('[data-nav-for="section:' + sec.id + '"]');
     if (!item) return;
-    item.classList.toggle('done', !!state['section:' + sec.id]);
-    $('.prog', item).textContent = done + '/' + entries.length;
-    $('.bar i', item).style.transform = 'scaleX(' + (entries.length ? done / entries.length : 0) + ')';
-    if (justFinished('section:' + sec.id, entries.length > 0 && done === entries.length))
-      replay($('.bar', item), 'sheen');
+    const secDone = !!state['section:' + sec.id];
+    if (item.classList.contains('done') !== secDone || !item.dataset.drawn) {
+      item.dataset.drawn = '1';
+      $('.nav-icon', item).innerHTML = pentagon(sec, secDone);
+    }
+    item.classList.toggle('done', secDone);
+    setMeter(item, done, entries.length);
+    // marked reviewed, but not every hunk is covered: the divider says how much
+    const wrap = document.getElementById('sec-' + sec.id);
+    const gaps = secDone && done < entries.length;
+    wrap.classList.toggle('gaps', gaps);
+    if (gaps) {
+      $('.sec-rule .got', wrap).style.flexGrow = done;
+      $('.sec-rule .gap', wrap).style.flexGrow = entries.length - done;
+      const left = entries.length - done;
+      const cnt = $('.sec-count', wrap);
+      cnt.textContent = done + ' / ' + entries.length;
+      cnt.title = left + (left === 1 ? ' hunk' : ' hunks') + ' not checked';
+    }
   });
   if (SINCE) {
     // its marks are the sections' marks, so it stays out of the overall count
-    const entries = coverEntries(SINCE);
-    const done = entries.filter(en => en.covered).length;
+    // counted in files: catching up is file by file
+    const done = SINCE.files.filter(fileReviewed).length;
     const item = document.querySelector('[data-nav-for="section:_since"]');
-    const cleared = entries.length > 0 && done === entries.length;
+    const cleared = SINCE.files.length > 0 && done === SINCE.files.length;
     item.classList.toggle('done', cleared);
-    $('.prog', item).textContent = done + '/' + entries.length;
-    $('.bar i', item).style.transform = 'scaleX(' + (entries.length ? done / entries.length : 0) + ')';
+    setMeter(item, done, SINCE.files.length);
     // caught up on everything that landed since the review: the pill goes green
     const pills = document.querySelectorAll('.count-pill');
     pills.forEach(p => p.classList.toggle('cleared', cleared));
-    if (justFinished('_since', cleared)) {
-      replay($('.bar', item), 'sheen');
-      pills.forEach(p => replay(p, 'pop'));
-    }
+    if (justFinished('_since', cleared)) pills.forEach(p => replay(p, 'pop'));
   }
+  // the footer bar is the review's status: it fills, and turns into a check when done
   const doneAll = [...overall.values()].filter(Boolean).length;
-  $('#overall').textContent = doneAll + ' of ' + overall.size + ' hunks reviewed';
-  const badge = $('#fully-reviewed');
+  const bar = $('#overall');
   const done = branchFullyReviewed(state);
-  if (!badge.dataset.init) {  // build once so the width transition survives updates
-    badge.dataset.init = '1';
-    badge.innerHTML = '<span class="fr-label" aria-hidden="true">In Review</span>'
-                    + '<span class="fr-check" aria-hidden="true">' + FA_CHECK + '</span>';
-    badge.setAttribute('role', 'status');
-  }
-  badge.classList.toggle('on', done);
-  if (justFinished('fully-reviewed', done)) replay(badge, 'arrived');
-  // the label stays in the DOM (collapsed) once done, so say the state outright
-  badge.setAttribute('aria-label', done ? 'Fully reviewed' : 'In review');
-  badge.title = done ? 'Every changed file is sectioned and every hunk reviewed' : '';
+  const frac = done ? 1 : (overall.size ? doneAll / overall.size : 0);
+  // under the bar's height the fill keeps its round cap and slides in from
+  // behind the left end, so a sliver shows as a crescent, not a squashed dot
+  const fill = $('.fill', bar);
+  fill.style.width = 'max(20px, ' + (frac * 100) + '%)';
+  fill.style.left = 'min(0px, calc(' + (frac * 100) + '% - 20px))';
+  $('.total', bar).textContent = overall.size;
+  bar.style.setProperty('--frac', frac);
+  if (!$('.ck', bar).innerHTML) $('.ck', bar).innerHTML = FA_CHECK;
+  bar.classList.toggle('covered', frac >= .8);
+  bar.classList.toggle('on', done);
+  if (justFinished('fully-reviewed', done)) replay(bar, 'arrived');
+  document.body.classList.toggle('all-done', done);
+  bar.setAttribute('aria-label', done ? 'Fully reviewed'
+    : doneAll + ' of ' + overall.size + ' hunks reviewed');
+  bar.title = done ? 'Every changed file is sectioned and every hunk reviewed'
+    : doneAll + ' of ' + overall.size + ' hunks reviewed';
 }
 
 // Fully reviewed = the changed-file list matches sections.json (the server
@@ -2463,36 +2954,50 @@ function branchFullyReviewed(st) {
 function build() {
   document.title = DATA.title || 'PR Review';
   $('#title').textContent = DATA.title || 'PR Review';
-  $('#sub').textContent = (DATA.branch || 'HEAD') + ' → ' + DATA.target;
+  $('#sub').innerHTML = FA_BRANCH;
+  $('#sub').append(el('span', '', (DATA.branch || 'HEAD') + ' → ' + DATA.target));
+  $('#kbd-btn').innerHTML = FA_KEYBOARD;
+  $('#foot-more').innerHTML = FA_ELLIPSIS;
+  $('#foot-more').onclick = ev => { ev.stopPropagation(); openFootMenu(ev.currentTarget); };
+  $('.fd-close').innerHTML = FA_XMARK;
   if (DATA.comments && DATA.comments.url) {
-    // PR link lives at the far right of the top bar (most critical)
     const a = el('a', 'pr-link');
     a.innerHTML = '<span>PR #' + DATA.comments.pr + '</span>' + FA_UP_RIGHT;
     a.href = DATA.comments.url;
     a.target = '_blank';
-    $('.tb-right').append(a);
+    $('#foot-actions').prepend(a);
   }
   const groups = sinceGroups();
   if (groups.length) {
     SINCE = { id: '_since', title: 'New since review',
               files: [...new Set(groups.flatMap(g => g.files))] };
     const item = navItem(SINCE);
-    item.classList.add('since');
-    sinceTitle($('.t', item), groups);
-    const files = SINCE.files.length;
-    $('.dots', item).replaceWith(el('span', '', files + (files === 1 ? ' file' : ' files')));
+    item.classList.add('since', 'lead-end');
+    $('.t', item).textContent = 'New since review';
     $('#sections-nav').append(item);
     $('#content').append(sinceBlock(SINCE, groups));
   }
-  DATA.sections.forEach(sec => {
+  // unsectioned changes join New since review at the top, outside the numbering
+  const loose = DATA.sections.find(s => s.id === '_unsectioned');
+  if (loose) {
+    $('.nav-item.lead-end')?.classList.remove('lead-end');
+    const item = navItem(loose);
+    item.classList.add('lead-end');
+    $('#sections-nav').append(item);
+    $('#content').append(sectionBlock(loose, 0, 0));
+  }
+  numberedSections().forEach((sec, i, all) => {
     $('#sections-nav').append(navItem(sec));
-    $('#content').append(sectionBlock(sec));
+    $('#content').append(sectionBlock(sec, i + 1, all.length));
   });
   const cm = DATA.comments;
   if (cm && (cm.conversation || []).length) {
     const wrap = el('section', 'sec conv collapsed');
     const head = el('div', 'sec-head');
-    head.append(el('h2', '', 'PR #' + cm.pr + ' conversation'));
+    const h2 = el('h2', '', 'PR #' + cm.pr + ' conversation');
+    head.onclick = () => wrap.classList.toggle('collapsed');
+    keyActivate(h2);   // the heading takes focus; the row holds a button of its own
+    head.append(h2);
     const nc = cm.conversation.length;
     head.append(el('span', 'muted', nc + (nc === 1 ? ' comment' : ' comments')));
     // refresh comments lives with the comments now, not the top bar
@@ -2517,7 +3022,6 @@ function build() {
     const body = el('div', 'sec-body');
     cm.conversation.forEach(c => body.append(commentCard(c)));
     wrap.append(head, pill, body);
-    collapsible(wrap, head);
     $('#content').prepend(wrap);
     setInterval(async () => {
       try {
@@ -2530,7 +3034,8 @@ function build() {
     if (state[n.dataset.key]) n.classList.add('collapsed');
   });
   applyState();
-  trackStickyOffsets();
+  trackCurrentSection();
+  wireNavChrome();
   // files with inline comments or notes load eagerly so they're visible
   new Set([...Object.keys(threadsByFile), ...Object.keys(notesByFile)]).forEach(ensureFile);
 }
@@ -2538,14 +3043,114 @@ function build() {
 // Nested sticky headers park below their section header. Measure its real
 // height into --sec-h per section instead of hard-coding it, so a font swap,
 // padding tweak, or wrapping title can't desync the offset.
-function trackStickyOffsets() {
-  document.querySelectorAll('.sec').forEach(sec => {
-    const head = sec.querySelector(':scope > .sec-head');
-    if (!head) return;
-    const set = () => sec.style.setProperty('--sec-h', head.offsetHeight + 'px');
-    set();
-    new ResizeObserver(set).observe(head);
+// The side bar follows the reading: the section at the top of the column is
+// the bar's open row and its "n / N", and the list scrolls to keep it in view.
+// A section near the end may be too short to reach the top of the column, so
+// a section picked from the bar stays open until the reader scrolls on their
+// own, and scrolling to the very bottom opens the last section.
+let pinSection = () => {};
+function numberedSections() { return DATA.sections.filter(s => s.id !== '_unsectioned'); }
+function trackCurrentSection() {
+  const content = $('#content');
+  const secs = [...document.querySelectorAll('#content > .sec[id]')];
+  const ids = numberedSections().map(s => 'sec-' + s.id);
+  let cur = null, pinned = null;
+  const update = () => {
+    const top = content.getBoundingClientRect().top + 120;
+    let pick = secs[0];
+    for (const s of secs) if (s.getBoundingClientRect().top <= top) pick = s;
+    if (content.scrollTop > 0
+        && content.scrollTop + content.clientHeight >= content.scrollHeight - 2) pick = secs.at(-1);
+    if (pinned) pick = pinned;
+    if (!pick || pick === cur) return;
+    cur = pick;
+    const key = 'section:' + pick.id.slice(4);
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.toggle('open', n.dataset.navFor === key));
+    const i = ids.indexOf(pick.id);
+    $('#nav-pos').textContent = (i < 0 ? '–' : i + 1) + ' / ' + ids.length;
+    document.querySelector('.nav-item.open')?.scrollIntoView({ block: 'nearest' });
+  };
+  content.addEventListener('scroll', update, { passive: true });
+  // Enter or Space on a bar row is the pick itself, not the reader moving on
+  const unpin = e => {
+    if (!pinned || (e.type === 'keydown' && e.target.closest?.('.nav-item'))) return;
+    pinned = null; update();
+  };
+  ['wheel', 'touchmove', 'keydown'].forEach(t => window.addEventListener(t, unpin, { passive: true }));
+  content.addEventListener('pointerdown', unpin);  // grabbing the scroll bar
+  pinSection = s => { pinned = s; update(); };
+  update();
+}
+
+// The side bar's resize handle: drag, or focus it and use ←/→ (Shift for big
+// steps); double-click resets. The width is kept in a cookie so it carries to
+// the next review, whatever port that one is served on.
+const NAV_MIN = 220, NAV_MAX = 560;
+function wireNavResize() {
+  const h = $('#nav-resize'), nav = $('#nav'), root = document.documentElement;
+  const set = (w, save) => {
+    w = Math.round(Math.max(NAV_MIN, Math.min(NAV_MAX, w)));
+    root.style.setProperty('--nav-w', w + 'px');
+    h.setAttribute('aria-valuenow', w);
+    if (save) document.cookie = 'deskcheck-nav-w=' + w + '; path=/; max-age=31536000; SameSite=Lax';
+    placePointer();
+    return w;
+  };
+  h.setAttribute('aria-valuemin', NAV_MIN);
+  h.setAttribute('aria-valuemax', NAV_MAX);
+  h.setAttribute('aria-valuenow', Math.round(nav.getBoundingClientRect().width));
+  h.addEventListener('pointerdown', ev => {
+    ev.preventDefault();
+    closeNavMenu();
+    closeDrawer();
+    h.setPointerCapture(ev.pointerId);
+    h.classList.add('dragging');
+    document.body.classList.add('resizing');
+    const left = nav.getBoundingClientRect().left;
+    const move = e => set(e.clientX - left, false);
+    const up = e => {
+      set(e.clientX - left, true);
+      h.classList.remove('dragging');
+      document.body.classList.remove('resizing');
+      h.removeEventListener('pointermove', move);
+      h.removeEventListener('pointerup', up);
+    };
+    h.addEventListener('pointermove', move);
+    h.addEventListener('pointerup', up);
   });
+  h.addEventListener('dblclick', () => {
+    root.style.removeProperty('--nav-w');
+    document.cookie = 'deskcheck-nav-w=; path=/; max-age=0';
+    h.setAttribute('aria-valuenow', Math.round(nav.getBoundingClientRect().width));
+  });
+  h.addEventListener('keydown', ev => {
+    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const step = (ev.shiftKey ? 48 : 16) * (ev.key === 'ArrowLeft' ? -1 : 1);
+    set(nav.getBoundingClientRect().width + step, true);
+  });
+}
+
+// Fades at whichever edge of the section list has more, and the menu/drawer
+// closing on an outside click.
+function wireNavChrome() {
+  const list = $('#sections-nav'), wrap = $('#nav-scroll');
+  const fades = () => {
+    wrap.classList.toggle('more-above', list.scrollTop > 2);
+    wrap.classList.toggle('more-below', list.scrollTop + list.clientHeight < list.scrollHeight - 2);
+    placePointer();
+  };
+  list.addEventListener('scroll', fades, { passive: true });
+  new ResizeObserver(fades).observe(list);
+  fades();
+  $('.fd-close').onclick = closeDrawer;
+  wireNavResize();
+  document.addEventListener('click', ev => {
+    if (!ev.target.closest('#nav-menu, #foot-more')) closeNavMenu();
+    if (!ev.target.closest('#files-drawer, #nav-menu, .nav-more')) closeDrawer();
+  });
+  window.addEventListener('resize', () => { closeNavMenu(); closeDrawer(); });
 }
 // ---- Keyboard navigation -------------------------------------------------
 // One checklist, worked top to bottom: a file's hunks, then the file, then the
@@ -2583,8 +3188,14 @@ const done = n => !!n.closest('[data-key].reviewed');
 
 function setKbdFocus(n) {
   if (kbdFocus) kbdFocus.classList.remove('kbd-focus');
+  document.querySelectorAll('.focus-eye').forEach(e => e.remove());
   kbdFocus = n;
   if (!n) return;
+  // the eye on the ring: this is what ":" will attach when you message Claude
+  const eye = el('span', 'focus-eye');
+  eye.innerHTML = FA_EYE;
+  eye.title = 'Attached when you message Claude (:)';
+  n.append(eye);
   // open it and everything it sits in, so a hand-collapsed section can't hide it
   for (let a = n; a; a = a.parentElement.closest('[data-key]')) a.classList.remove('collapsed');
   n.classList.add('kbd-focus');
@@ -2644,7 +3255,8 @@ function focusContext() {
 let msgToastTimer = null;
 function msgToast(text) {
   const t = $('#msg-toast');
-  t.textContent = text;
+  t.innerHTML = FA_CHECK;
+  t.append(text);
   t.classList.add('show');
   clearTimeout(msgToastTimer);
   msgToastTimer = setTimeout(() => t.classList.remove('show'), 2200);
@@ -2732,6 +3344,8 @@ function initKeyboard() {
     const open = $('#kbd-overlay').classList.contains('open');
     if (e.key === 'Escape') {
       if (open) toggleKbdHelp(false);
+      else if ($('#nav-menu').classList.contains('open')) closeNavMenu();
+      else if ($('#files-drawer').classList.contains('open')) closeDrawer();
       else if (kbdFocus) setKbdFocus(null);
       else return;
       return e.preventDefault();
