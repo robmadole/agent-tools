@@ -281,7 +281,15 @@
   .sec-body { display:flex; flex-direction:column; gap:48px; padding-top:40px; }
   .sec-body:empty { display:none; }
   .sec-end { display:flex; align-items:center; gap:12px; padding:32px 11px 0 4px; }
-  .sec-end::before { content:''; flex:1; height:1px; background:var(--hair); }
+  /* the divider is the section's coverage once it's marked: teal for the hunks
+     that are checked, dashed amber for any that aren't, the count where it ends */
+  .sec-rule { flex:1; min-width:0; display:flex; align-items:center; }
+  .sec-rule .got { flex:1 1 0; height:1px; background:var(--hair); }
+  .sec-rule .gap { flex:0 1 0; height:0; }
+  .sec-count { display:none; flex:none; font-family:var(--mono); font-size:12px; color:var(--drift); }
+  .sec.gaps .sec-rule .got { height:2px; border-radius:2px; background:var(--accent); }
+  .sec.gaps .sec-rule .gap { border-top:2px dashed color-mix(in srgb, var(--drift) 55%, transparent); }
+  .sec.gaps .sec-count { display:block; }
   .collapsed > .sec-body, .collapsed > .file-body, .collapsed > .hunk-body,
   .collapsed > .delta-body, .collapsed > .delta-bar, .collapsed > .md-body { display:none; }
   .sec.collapsed > .sec-end { padding-top:24px; }
@@ -2399,7 +2407,9 @@ function sectionBlock(sec, idx, total) {
 
   // the section's capsule closes it, at the end: you mark it when you've read it
   const end = el('div', 'sec-end');
-  end.append(capsule(wrap, markBtn(key, true), 'lg'));
+  const rule = el('div', 'sec-rule');
+  rule.append(el('i', 'got'), el('i', 'gap'));
+  end.append(rule, el('span', 'sec-count'), capsule(wrap, markBtn(key, true), 'lg'));
   wrap.append(head, body, end);
   return wrap;
 }
@@ -2677,6 +2687,18 @@ function applyState() {
     }
     item.classList.toggle('done', secDone);
     setMeter(item, done, entries.length);
+    // marked reviewed, but not every hunk is covered: the divider says how much
+    const wrap = document.getElementById('sec-' + sec.id);
+    const gaps = secDone && done < entries.length;
+    wrap.classList.toggle('gaps', gaps);
+    if (gaps) {
+      $('.sec-rule .got', wrap).style.flexGrow = done;
+      $('.sec-rule .gap', wrap).style.flexGrow = entries.length - done;
+      const left = entries.length - done;
+      const cnt = $('.sec-count', wrap);
+      cnt.textContent = done + ' / ' + entries.length;
+      cnt.title = left + (left === 1 ? ' hunk' : ' hunks') + ' not checked';
+    }
   });
   if (SINCE) {
     // its marks are the sections' marks, so it stays out of the overall count
