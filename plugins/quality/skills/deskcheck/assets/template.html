@@ -304,7 +304,7 @@
   .capsule button.mark svg.fa-icon { width:11px; height:11px; }
   /* optical correction: on the open ground a file's capsule reads smaller than
      the same capsule inside a card, so it gets 2px back */
-  .file-head .capsule { height:28px; }
+  .file-head .capsule { height:28px; margin-right:-2px; }  /* its halves are 2px wider: -2px puts its divider over the hunks' */
   .file-head .capsule .cap-toggle, .file-head .capsule button.mark { width:34px; }
   .capsule button:hover { background:var(--more-hover); }
   .capsule button:focus-visible { outline:none; box-shadow:inset 0 0 0 2px var(--accent); }
@@ -672,10 +672,11 @@
   /* ===== Keyboard focus: teal ring + the eye badge (what ":" attaches) ===== */
   #content :is(button, a, summary):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .kbd-focus { position:relative; }
-  .sec.kbd-focus > .sec-head, .file.kbd-focus > .file-head {
-    border-radius:14px; box-shadow:0 0 0 2px var(--accent); }
-  .sec.kbd-focus > .sec-head { padding:16px 18px 16px 26px; margin:-16px -18px 0 -26px; }
-  .file.kbd-focus > .file-head { padding:8px 11px 8px 20px; margin:-8px 0 -8px -20px; }
+  /* the ring takes in everything the item covers: a file's ring holds its
+     hunks, a section's holds its files and closing capsule */
+  .sec.kbd-focus, .file.kbd-focus { outline:2px solid var(--accent); }
+  .sec.kbd-focus { outline-offset:20px; border-radius:6px; }
+  .file.kbd-focus { outline-offset:10px; border-radius:6px; }
   .hunk.kbd-focus { box-shadow:0 0 0 3px var(--ground), 0 0 0 5px var(--accent); z-index:2;
                     border-radius:13px; }
   .hunk.kbd-focus > .hunk-head { padding-left:28px; }
@@ -684,8 +685,8 @@
                display:flex; align-items:center; justify-content:center;
                box-shadow:0 2px 6px color-mix(in srgb, var(--accent) 35%, transparent); pointer-events:none; }
   .focus-eye svg.fa-icon { width:13px; height:12px; }
-  .sec.kbd-focus > .sec-head > .focus-eye { left:-14px; top:21px; }
-  .file.kbd-focus > .file-head > .focus-eye { left:-14px; top:8px; }
+  .sec.kbd-focus > .focus-eye { left:-34px; top:-10px; }
+  .file.kbd-focus > .focus-eye { left:-24px; top:-2px; }
   .hunk.kbd-focus > .focus-eye { left:-17px; top:5px; }
 
   /* ===== Overlays: shortcuts, Message Claude, toast, reconnect ===== */
@@ -2890,7 +2891,7 @@ function setKbdFocus(n) {
   const eye = el('span', 'focus-eye');
   eye.innerHTML = FA_EYE;
   eye.title = 'Attached when you message Claude (:)';
-  (n.querySelector(':scope > .sec-head, :scope > .file-head') || n).append(eye);
+  n.append(eye);
   // open it and everything it sits in, so a hand-collapsed section can't hide it
   for (let a = n; a; a = a.parentElement.closest('[data-key]')) a.classList.remove('collapsed');
   n.classList.add('kbd-focus');
