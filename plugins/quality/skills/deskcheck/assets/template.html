@@ -291,25 +291,17 @@
              border-radius:999px; overflow:hidden; background:var(--cap-bg);
              border:1px solid var(--cap-border);
              box-shadow:0 1px 0 var(--cap-highlight) inset, 0 1px 2px rgba(60,48,36,.06); }
-  .capsule.sm { height:22px; }
-  .capsule.lg { height:32px; }
   .capsule button { border:none; background:none; padding:0; cursor:pointer; color:var(--muted);
                     display:flex; align-items:center; justify-content:center; gap:7px; }
   .capsule .cap-toggle { width:32px; border-right:1px solid var(--cap-border); }
-  .capsule.sm .cap-toggle { width:28px; }
-  .capsule.lg .cap-toggle { width:38px; }
   .capsule .cap-toggle svg.fa-icon { width:10px; height:10px; transition:transform .2s ease; }
-  .capsule.sm .cap-toggle svg.fa-icon { width:9px; height:9px; }
-  .capsule.lg .cap-toggle svg.fa-icon { width:12px; height:12px; }
   .collapsed > .file-head .cap-toggle svg, .collapsed > .hunk-head .cap-toggle svg,
   .collapsed > .sec-end .cap-toggle svg { transform:rotate(180deg); }
   .capsule button.mark { width:32px; color:var(--faint); }
-  .capsule.sm button.mark { width:28px; }
-  .capsule.lg button.mark { width:auto; padding:0 14px 0 12px; font-size:13px; font-weight:500;
+  /* one size everywhere: the section's capsule only adds its label */
+  .capsule.lg button.mark { width:auto; padding:0 12px 0 11px; font-size:12.5px; font-weight:500;
                             color:var(--text); }
   .capsule button.mark svg.fa-icon { width:11px; height:11px; }
-  .capsule.sm button.mark svg.fa-icon { width:9px; height:9px; }
-  .capsule.lg button.mark svg.fa-icon { width:13px; height:13px; }
   .capsule button:hover { background:var(--more-hover); }
   .capsule button:focus-visible { outline:none; box-shadow:inset 0 0 0 2px var(--accent); }
   .capsule:has(button.mark.on) { border-color:var(--done); }
