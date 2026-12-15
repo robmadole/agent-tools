@@ -23,8 +23,10 @@ Built 2026-07-22 → 2026-07-24.
   start.)
 - **Coverage counting** — a hunk counts as covered when it *or its file* is
   marked. Per-section progress bars + overall counter.
-- **Fully Reviewed / In Review badge** — green only when every changed file is
-  sectioned (no drift) and every hunk is covered.
+- **Review footer bar** — the side bar's pinned footer carries the PR title,
+  branch and a progress bar that fills as hunks are covered and turns into a
+  check only when every changed file is sectioned (no drift) and every hunk is
+  covered; the section list then dims so the check leads.
 - **New-file collapse** — a brand-new single-hunk file shows one button (file
   and hunk are the same review unit) and a new-file icon.
 - **Changes since your review** — marking a file snapshots its content
@@ -79,16 +81,23 @@ Built 2026-07-22 → 2026-07-24.
   as the old path deleted and the new path added.
 
 ## Navigation & UI
-- Left nav: sections with difficulty dots, progress bars, and **collapsible
-  per-section file lists** (folder open/closed icons, left-side ellipsis so
-  filenames stay readable, click to jump to the file in that section).
-- In-content "N files" disclosure chip per section with jump links.
+- Floating glass side bar: sections with a **difficulty pentagon** (five
+  wedges, filled clockwise; a solid pentagon with a check once reviewed) and a
+  progress bar with the section's hunk total. It follows your reading, and
+  each row's **••• menu → Show files** opens a **files drawer** beside the bar
+  (folders, a check on reviewed files, left-side ellipsis so filenames stay
+  readable, click to jump to the file in that section).
+- Sections read like an article on one column — title, summary, then each
+  file's diff — with wide gaps between sections.
 - Copy-path button and **GitHub deep link** (`#diff-<sha256>`) beside every
   file name.
 - Marking a file scrolls the viewport to its collapsed header (no stranding).
-- Constant-width mark buttons with level-specific labels ("File reviewed" …).
-- Consistent 16px Font Awesome icon system (check, copy, arrow-up-right,
-  file-circle-plus, folder, folder-open, rotate).
+- An **expand / review capsule** on every hunk, file and section: the left
+  half opens and closes it, the right half marks it reviewed (teal when on).
+- Keyboard focus is a teal ring with an **eye badge**: what `:` attaches when
+  you message Claude.
+- Light and dark schemes (follows the OS), Geist / Geist Mono, and Font
+  Awesome Pro Classic Regular icons throughout.
 
 ## Live repo awareness
 - **Drift detection** — files changed-but-unsectioned are collected into a
@@ -109,8 +118,8 @@ Built 2026-07-22 → 2026-07-24.
 ## Local notes
 - **Private, line-anchored notes** — separate from GitHub comments and needing
   no PR. The line-number "+" opens a composer with a **PR comment | Private
-  note** toggle (note-only when there's no PR); notes render as purple cards
-  inline ("saved locally"), with edit/delete. Stored in
+  note** toggle (note-only when there's no PR); notes render as plum-accented
+  cards inline ("saved locally"), with edit/delete. Stored in
   `review.db`, so the agent can read and act on them via
   `notes.py list|count`. With the drift Monitor running, add/edit/delete each
   emit a `PRIVATE_NOTE_*` line so the agent is notified live; otherwise it's

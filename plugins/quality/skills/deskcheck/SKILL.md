@@ -134,7 +134,7 @@ and go straight to §4; the review works exactly the same without it, and no
 diagram is far better than a hand-drawn one.
 
 A section diagram is orientation: it explains **the mechanism the section
-changes**, not its file list (the sidebar's file tree is the file index). Draw
+changes**, not its file list (the sidebar's files drawer is the file index). Draw
 one only where a reviewer actually needs the orientation:
 
 - Sections with `difficulty >= 4`, hardest first, **cap 3**. Never the synthetic
@@ -359,8 +359,8 @@ Leave the server running; don't kill it when the conversation moves on.
 Separate from GitHub comments, the reviewer can leave **local notes** —
 private, line-anchored annotations that never touch GitHub and need no PR. In
 the UI, the line-number "+" opens a composer with a **PR comment | Private
-note** toggle (note-only when there's no PR); notes render as purple cards
-inline, marked "saved locally". They live in
+note** toggle (note-only when there's no PR); notes render as plum-accented
+cards inline, marked "saved locally". They live in
 `$WS/review.db`, so **you can read them and act on them** when the user asks
 ("write up my notes", "turn these into PR comments", "start fixing what I
 flagged"):
@@ -393,11 +393,11 @@ Marks are independent per level, collapse is the shared effect: marking a
 **hunk** reviewed collapses that hunk; marking a **file** reviewed collapses
 the file but does not mark its hunks; marking a **section** reviewed collapses
 the section but does not mark its files or hunks. Anything collapsed can be
-reopened by clicking its header. The left nav lists sections with a per-section
+reopened from its capsule's chevron (or by clicking a file or hunk header). The left nav lists sections with a per-section
 progress bar counting hunks *covered* — a hunk counts when it or its whole
 file is marked reviewed. When every changed file is sectioned (no drift) and
-every hunk is covered, a green "Fully Reviewed" badge appears at the top of
-the nav. Marking a file also snapshots its content (as git's diff presents
+every hunk is covered, the progress bar in the side bar's footer turns into a
+check. Marking a file also snapshots its content (as git's diff presents
 it — staging-proof); when the file later changes, the UI shows only the
 **changes since your review** (with a toggle to the full diff) instead of
 resurfacing the whole file. Marks with no stored snapshot are reconstructed
@@ -406,7 +406,7 @@ the matching commit's content is recovered automatically; only marks made
 against never-committed working-tree states fall back to the full diff. Files pulled in via `extra_hunks` show only their
 hunk's mark button (the rest of that file belongs to another section), and a
 file whose content changed after being marked shows a "changed since review"
-badge instead of staying silently green.
+badge instead of staying silently reviewed.
 
 Collapsed context between hunks (and above the first hunk / below the last)
 shows a clickable "↕ N hidden lines" strip that unfolds those lines in ~20-line

@@ -240,6 +240,8 @@
   #content > * { max-width:880px; margin-left:auto; margin-right:auto; }
   .sec { margin-bottom:160px; }
   .sec:last-child { margin-bottom:0; }
+  /* a folded section is a line in the table of contents, not a new chapter */
+  .sec.collapsed { margin-bottom:96px; }
   .sec-head { display:flex; flex-direction:column; gap:12px; padding:0 4px; position:relative; }
   .sec-meta { display:flex; align-items:center; gap:8px; font-family:var(--mono); font-size:12px;
               letter-spacing:.02em; color:var(--faint); }
@@ -455,7 +457,9 @@
 
   /* ===== Comments and notes ===== */
   .diff .comment-row td { padding:0; }
-  .diff .comment-row td.comment-cell { white-space:normal; padding:10px 16px 12px 0; }
+  .diff .comment-row td.comment-cell { white-space:normal; padding:10px 16px 12px 0;
+                                     font-family:var(--sans); font-size:14px; line-height:21px; color:var(--text); }
+  .diff .comment-row .comment-body code { font-family:var(--mono); }
   .diff .comment-row td.ln { cursor:default; }
   .diff .comment-row { background:var(--card-head); }
   .diff .comment-row td.comment-cell > * {
@@ -600,6 +604,7 @@
   .sec.conv > .sec-head { flex-direction:row; align-items:center; gap:12px; }
   .sec.conv > .sec-head h2 { flex:1; font-size:22px; line-height:28px; cursor:pointer; }
   .sec.conv > .sec-body { gap:12px; padding-top:20px; }
+  .sec.conv { margin-bottom:96px; }
   button.new-comments { align-self:flex-start; margin:12px 4px 0; padding:6px 12px; border-radius:999px;
                         border:1px solid var(--accent); background:var(--accent-hover);
                         color:var(--accent); font-size:12.5px; font-weight:500; cursor:pointer; }
