@@ -12,12 +12,16 @@
   const mq = matchMedia('(prefers-color-scheme: dark)');
   const apply = () => {
     let t = 'auto';
-    try { t = localStorage.getItem('deskcheck-theme') || 'auto'; } catch (e) { /* private mode */ }
+    // a cookie, not localStorage: each review is served on its own port, and
+    // only cookies carry across ports on the same host
+    t = (document.cookie.match(/(?:^|; )deskcheck-theme=(light|dark|auto)/) || [])[1] || 'auto';
     document.documentElement.dataset.theme = t === 'auto' ? (mq.matches ? 'dark' : 'light') : t;
     document.documentElement.dataset.themePref = t;
   };
   apply();
   mq.addEventListener('change', apply);
+  const w = +((document.cookie.match(/(?:^|; )deskcheck-nav-w=(\d+)/) || [])[1] || 0);
+  if (w) document.documentElement.style.setProperty('--nav-w', w + 'px');
   window.applyTheme = apply;
 })();
 </script>
@@ -107,6 +111,17 @@
   #main-row { flex:1; display:flex; min-height:0; min-width:0; position:relative; }
   #nav { position:relative; z-index:20; width:var(--nav-w); flex:none; margin:16px 0 16px 16px;
          display:flex; flex-direction:column; padding:18px 12px 12px; }
+  /* drag (or arrow keys) to resize the bar; double-click resets */
+  #nav-resize { position:absolute; top:28px; bottom:28px; right:-12px; width:12px; z-index:2;
+                cursor:col-resize; display:flex; align-items:center; justify-content:center;
+                outline:none; touch-action:none; }
+  #nav-resize::after { content:''; width:4px; height:44px; border-radius:2px; background:var(--hair);
+                       opacity:0; transition:opacity .15s, background-color .15s; }
+  #nav:hover #nav-resize::after, #nav-resize:focus-visible::after { opacity:1; }
+  #nav-resize:hover::after, #nav-resize.dragging::after, #nav-resize:focus-visible::after {
+    opacity:1; background:var(--accent); }
+  body.resizing { cursor:col-resize; user-select:none; }
+  body.resizing #content { pointer-events:none; }
   #nav-head { display:flex; justify-content:space-between; align-items:center;
               padding:0 10px 10px; flex:none; }
   #nav-head .lbl { font-size:12px; font-weight:500; letter-spacing:.08em;
@@ -318,7 +333,12 @@
   .sec-end .capsule { height:28px; margin-right:-2px; }
   .sec-end .capsule .cap-toggle { width:34px; }
   .capsule button:hover { background:var(--more-hover); }
-  .capsule button:focus-visible { outline:none; box-shadow:inset 0 0 0 2px var(--accent); }
+  /* keyboard focus rings the whole capsule (outside the pill, so its rounded,
+     clipped edge can't cut the ring off); the focused half gets a fill */
+  #content .capsule button:focus-visible { outline:none; background:var(--more-hover); }
+  #content .capsule button.mark.on:focus-visible { background:color-mix(in srgb, var(--done) 88%, #000); }
+  .capsule:has(button:focus-visible) { overflow:visible;
+    box-shadow:0 0 0 2px var(--ground), 0 0 0 4px var(--accent); }
   .capsule:has(button.mark.on) { border-color:var(--done); }
   .capsule button.mark.on { background:var(--done); color:var(--on-done); }
   .capsule button.mark.on:hover { background:color-mix(in srgb, var(--done) 88%, #000); }
@@ -594,7 +614,7 @@
   /* the "+" on a hovered line number, and the composer */
   .diff td.ln.commentable { position:relative; cursor:pointer; }
   .diff td.ln.commentable::after {
-    content:"+"; position:absolute; top:50%; right:-21px; transform:translateY(-50%); z-index:1;
+    content:"+"; position:absolute; top:50%; right:4px; transform:translateY(-50%); z-index:1;
     width:19px; height:19px; border-radius:6px; background:var(--accent); color:var(--on-accent);
     text-align:center; line-height:19px; font-family:var(--sans); font-weight:600; font-size:14px;
     pointer-events:none; opacity:0; transition:opacity .08s; }
@@ -763,6 +783,8 @@
 <body>
 <div id="main-row">
   <aside id="nav" class="glass" aria-label="Review sections">
+    <div id="nav-resize" role="separator" aria-orientation="vertical" aria-label="Resize side bar"
+         tabindex="0" title="Drag to resize · double-click to reset"></div>
     <div id="nav-head"><span class="lbl">Sections</span><span class="pos" id="nav-pos"></span></div>
     <div id="nav-scroll"><nav id="sections-nav"></nav></div>
     <footer id="review-foot">
@@ -1595,7 +1617,12 @@ function capsule(container, mark, size) {
   tog.type = 'button';
   tog.innerHTML = FA_CHEVRON;
   tog.title = 'Collapse / expand';
-  tog.onclick = ev => { ev.stopPropagation(); container.classList.toggle('collapsed'); };
+  tog.onclick = ev => {
+    ev.stopPropagation();
+    // folding from below (a section's capsule sits after its body) would leave
+    // you wherever the page lands; keep what you just folded in view
+    if (container.classList.toggle('collapsed')) container.scrollIntoView({ block: 'nearest' });
+  };
   cap.append(tog, mark);
   return cap;
 }
@@ -1618,7 +1645,7 @@ async function toggle(key) {
 // an arbitrary spot from the layout shift. block:'nearest' scrolls the
 // minimum needed — zero when the header is already visible.
 function scrollToCollapsed(btn, key) {
-  if (!key.startsWith('file:') || !state[key]) return;
+  if (!/^(file|section):/.test(key) || !state[key]) return;
   const node = btn.closest('[data-key]');
   if (node) node.scrollIntoView({ block: 'nearest' });
 }
@@ -2573,7 +2600,7 @@ function openFootMenu(btn) {
     if (val === 'auto') b.title = 'Follow the system setting';
     b.onclick = ev => {
       ev.stopPropagation();
-      try { localStorage.setItem('deskcheck-theme', val); } catch (e) { /* private mode */ }
+      document.cookie = 'deskcheck-theme=' + val + '; path=/; max-age=31536000; SameSite=Lax';
       window.applyTheme();
       seg.querySelectorAll('button').forEach(o => {
         o.classList.toggle('on', o === b);
@@ -2854,6 +2881,56 @@ function trackCurrentSection() {
   update();
 }
 
+// The side bar's resize handle: drag, or focus it and use ←/→ (Shift for big
+// steps); double-click resets. The width is kept in a cookie so it carries to
+// the next review, whatever port that one is served on.
+const NAV_MIN = 220, NAV_MAX = 560;
+function wireNavResize() {
+  const h = $('#nav-resize'), nav = $('#nav'), root = document.documentElement;
+  const set = (w, save) => {
+    w = Math.round(Math.max(NAV_MIN, Math.min(NAV_MAX, w)));
+    root.style.setProperty('--nav-w', w + 'px');
+    h.setAttribute('aria-valuenow', w);
+    if (save) document.cookie = 'deskcheck-nav-w=' + w + '; path=/; max-age=31536000; SameSite=Lax';
+    placePointer();
+    return w;
+  };
+  h.setAttribute('aria-valuemin', NAV_MIN);
+  h.setAttribute('aria-valuemax', NAV_MAX);
+  h.setAttribute('aria-valuenow', Math.round(nav.getBoundingClientRect().width));
+  h.addEventListener('pointerdown', ev => {
+    ev.preventDefault();
+    closeNavMenu();
+    closeDrawer();
+    h.setPointerCapture(ev.pointerId);
+    h.classList.add('dragging');
+    document.body.classList.add('resizing');
+    const left = nav.getBoundingClientRect().left;
+    const move = e => set(e.clientX - left, false);
+    const up = e => {
+      set(e.clientX - left, true);
+      h.classList.remove('dragging');
+      document.body.classList.remove('resizing');
+      h.removeEventListener('pointermove', move);
+      h.removeEventListener('pointerup', up);
+    };
+    h.addEventListener('pointermove', move);
+    h.addEventListener('pointerup', up);
+  });
+  h.addEventListener('dblclick', () => {
+    root.style.removeProperty('--nav-w');
+    document.cookie = 'deskcheck-nav-w=; path=/; max-age=0';
+    h.setAttribute('aria-valuenow', Math.round(nav.getBoundingClientRect().width));
+  });
+  h.addEventListener('keydown', ev => {
+    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    const step = (ev.shiftKey ? 48 : 16) * (ev.key === 'ArrowLeft' ? -1 : 1);
+    set(nav.getBoundingClientRect().width + step, true);
+  });
+}
+
 // Fades at whichever edge of the section list has more, and the menu/drawer
 // closing on an outside click.
 function wireNavChrome() {
@@ -2867,6 +2944,7 @@ function wireNavChrome() {
   new ResizeObserver(fades).observe(list);
   fades();
   $('.fd-close').onclick = closeDrawer;
+  wireNavResize();
   document.addEventListener('click', ev => {
     if (!ev.target.closest('#nav-menu, #foot-more')) closeNavMenu();
     if (!ev.target.closest('#files-drawer, #nav-menu, .nav-more')) closeDrawer();

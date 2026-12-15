@@ -81,6 +81,8 @@ Built 2026-07-22 → 2026-07-24.
   as the old path deleted and the new path added.
 
 ## Navigation & UI
+- The side bar resizes from a grip on its right edge (drag, or ←/→ when
+  focused; double-click resets), remembered across reviews.
 - Floating glass side bar: sections with a **difficulty pentagon** (five
   wedges, filled clockwise; a solid pentagon with a check once reviewed) and a
   progress bar with the section's hunk total. It follows your reading, and
@@ -97,7 +99,7 @@ Built 2026-07-22 → 2026-07-24.
 - Keyboard focus is a teal ring with an **eye badge**: what `:` attaches when
   you message Claude.
 - Light and dark schemes — Light, Dark or Auto (follows the OS) from the
-  footer's ••• menu, remembered per browser — Geist / Geist Mono, and Font
+  footer's ••• menu, remembered across reviews — Geist / Geist Mono, and Font
   Awesome Pro Classic Regular icons throughout.
 
 ## Live repo awareness
