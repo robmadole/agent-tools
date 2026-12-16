@@ -38,6 +38,8 @@ The tools with a web UI (deskcheck's review page, browser-test's report) share o
 - **`agent-tools.css`** — the shared stylesheet. Its block between `tokens:start` and `tokens:end` is built from `tokens.paper.css` by `scripts/design-sync.py` (the `--at-dark-*` set becomes the `--at-*` names under `data-theme="dark"` and `prefers-color-scheme: dark`); the rest is hand-written and uses only `--at-*` tokens.
 - **`fonts.css`** — Geist and Geist Mono, embedded.
 
+Icons are Font Awesome Pro 7.3.1, Classic Regular (`far`) only, in every tool: official SVGs fetched with the `fa` CLI and inlined into each page's sprite. `.font-awesome.md` has the commands and where each tool's sprite lives.
+
 Each tool reaches these through symlinks in its `assets/`. Claude Code copies a link's target into the plugin's install when the target is elsewhere in the marketplace, so installed tools get real files. Edit `design/`, never the links. `scripts/design-sync.py` rebuilds the token block and creates missing links (`--check` changes nothing and exits 1 if anything is stale); `bump-plugin-versions.sh` bumps every plugin that links to a staged `design/` file.
 
 ## Adding a New Skill
