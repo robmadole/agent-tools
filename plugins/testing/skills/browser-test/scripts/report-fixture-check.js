@@ -37,14 +37,9 @@ async function note(name, fn) {
 const expect = (cond, msg) => { if (!cond) throw new Error(msg); };
 const same = (a, b, what) => expect(a === b, `${what}: expected ${JSON.stringify(b)}, got ${JSON.stringify(a)}`);
 const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-// A shot of one element is taken with the sticky nav out of the picture: it would otherwise sit over the top of
-// any card taller than the room under it.
+// The sidebar sits beside the report, never over it, so an element's shot needs nothing moved out of the way.
 async function shot(target, name, o = {}) {
-  const pg = target.page?.() ?? target;
-  const element = pg !== target;
-  if (element) await pg.evaluate(() => { document.getElementById("fnav").style.visibility = "hidden"; });
   await target.screenshot({ path: path.join(SHOTS, `${name}.png`), ...o });
-  if (element) await pg.evaluate(() => { document.getElementById("fnav").style.visibility = ""; });
 }
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -115,9 +110,11 @@ await page.evaluate(() => scrollTo(0, 0));
 // --- header and Needs attention ----------------------------------------------------------------------------
 // The header tally: one segment each for failed and passed, plus didn't finish only when there is some. The words
 // are for screen readers (in .sr); a count of zero greys its segment out.
-const tallyOf = (p) => p.locator("#verdict > span").evaluateAll((els) => els.map((e) => `${e.title}${e.classList.contains("zero") ? " (zero)" : ""}`));
-await check("header: tally has failed, didn't finish, passed, worst first", async () => {
-  same((await tallyOf(page)).join(" / "), `${totals.failed} failed / ${totals.incomplete + totals.not_run} didn't finish / ${totals.passed} passed`, "tally");
+const tallyOf = (p) => p.locator("#verdict > span").evaluateAll((els) => els.map((e) => e.title));
+await check("sidebar: the run bar has a segment per verdict, its count inside, the word in a tooltip", async () => {
+  same((await tallyOf(page)).join(" / "), `${totals.passed} passed / ${totals.failed} failed / ${totals.incomplete + totals.not_run} didn't finish`, "tally");
+  same((await page.locator("#verdict > span").evaluateAll((els) => els.map((e) => e.firstChild.textContent))).join(" "),
+    `${totals.passed} ${totals.failed} ${totals.incomplete + totals.not_run}`, "visible counts");
   same(await page.title(), `Browser test — ${totals.failed} failed`, "title");
 });
 await check("header: no meta line under the heading", async () => {
@@ -148,36 +145,38 @@ await check("escaping: a failure reason with HTML in it is text, in the row and 
 });
 
 // --- nav and features ------------------------------------------------------------------------------------------
-await check("nav: Needs attention, one link per feature, Focus findings; worst verdict as the icon", async () => {
-  const links = await page.locator("nav.fnav a").evaluateAll((as) => as.map((a) => `${a.textContent.trim()}=${a.querySelector("use").getAttribute("href").slice(3)}`));
-  same(links.join(", "), "Needs attention=circle-xmark, Checkout=circle-xmark, gift-cards.feature=minus, Search=circle-check, Account settings=circle-xmark, "
-    + "Shared cart=circle-check, Wishlist=circle-exclamation, Focus findings=triangle-exclamation", "nav");
-  expect(await page.locator("nav.fnav").isVisible(), "nav is hidden");
+await check("sidebar: the run bar, then a group per feature and one for Focus findings; no score, no footer", async () => {
+  // Every count fits inside its segment, however small its share.
+  const cramped = await page.locator("#verdict > span").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.title));
+  same(cramped.join(", "), "", "segments too narrow for their count");
+  same(await count("#score, footer"), 0, "score or footer");
+  const heads = await page.locator("nav.fnav .ghead").evaluateAll((hs) => hs.map((h) => [...h.children].map((c) => c.textContent.trim()).join(" ")));
+  same(heads.join(" | "), "Checkout 2 / 6 | gift-cards.feature 0 / 1 | Search 2 / 2 | Account settings 1 / 4 | Shared cart 3 / 3 | Wishlist 1 / 2 | Focus findings 9", "group heads");
+  same(await count("nav.fnav a.sc"), await count("article.card") + 2, "a link per scenario and per focus");
+  expect(await page.locator("nav.fnav").isVisible(), "the scenario list is hidden");
+  expect(await page.locator("#side-wrap").evaluate((e) => getComputedStyle(e).position === "sticky"), "the sidebar is not sticky");
 });
-await check("nav: marks the feature being read, and lifts off the page once stuck", async () => {
+await check("sidebar: marks the scenario being read, and keeps it in sight", async () => {
   await page.evaluate(() => scrollTo(0, 0));
-  await page.waitForTimeout(150);
-  expect(!(await page.locator("nav.fnav.stuck").count()), "nav is .stuck at the top of the page");
-  const n = await count("nav.fnav a");
-  for (let i = 0; i < n; i++) {
-    const a = page.locator("nav.fnav a").nth(i);
-    await a.click();
-    await page.waitForFunction((k) => document.querySelectorAll("nav.fnav a")[k].getAttribute("aria-current") === "true", i, { timeout: 3000 })
-      .catch(() => { throw new Error(`after clicking nav link ${i + 1}, it is not aria-current`); });
-    same(await count('nav.fnav a[aria-current="true"]'), 1, "links marked current");
-    if (i === 4) { expect(await count("nav.fnav.stuck"), "nav is not .stuck while scrolled"); await shot(page, "12-nav-stuck"); }
+  const n = await count("nav.fnav a.sc");
+  for (const i of [0, 5, 12, n - 3, n - 1]) {
+    await page.locator("nav.fnav a.sc").nth(i).click();
+    await page.waitForFunction((k) => document.querySelectorAll("nav.fnav a.sc")[k].getAttribute("aria-current") === "true", i, { timeout: 3000 })
+      .catch(() => { throw new Error(`after clicking scenario link ${i + 1}, it is not aria-current`); });
+    same(await count('nav.fnav a.sc[aria-current="true"]'), 1, "links marked current");
+    const inSight = await page.evaluate((k) => {
+      const a = document.querySelectorAll("nav.fnav a.sc")[k].getBoundingClientRect(), s = document.getElementById("side").getBoundingClientRect();
+      return a.top >= s.top && a.bottom <= s.bottom;
+    }, i);
+    expect(inSight, `current link ${i + 1} is scrolled out of the sidebar`);
+    if (i === 12) await shot(page, "12-sidebar-current");
   }
-  // Back to top scrolls smoothly unless reduced motion is asked for.
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.locator("nav.fnav button.top").click();
-  await page.waitForFunction(() => scrollY === 0, null, { timeout: 3000 }).catch(() => { throw new Error("Back to top did not reach the top"); });
-  await page.waitForFunction(() => !document.querySelector("nav.fnav.stuck"), null, { timeout: 3000 }).catch(() => { throw new Error("nav is still .stuck at the top"); });
-  await page.emulateMedia({ reducedMotion: null });
+  await page.evaluate(() => scrollTo(0, 0));
 });
 await check("feature: name or file name, file, pass count, folded test data", async () => {
   const heads = await page.locator("section.feature .fhead").evaluateAll((hs) => hs.map((h) => h.textContent.replace(/\s+/g, " ").trim()));
-  same(heads.join(" | "), "Checkout specs/checkout.feature 2 / 6 | gift-cards.feature specs/gift-cards.feature 0 / 1 | Search specs/search.feature 2 / 2 | "
-    + "Account settings specs/settings.feature 1 / 4 | Shared cart specs/shared-cart.feature 3 / 3 | Wishlist specs/wishlist.feature 1 / 2", "feature heads");
+  same(heads.join(" | "), "Checkout specs/checkout.feature 2 of 6 passed | gift-cards.feature specs/gift-cards.feature 0 of 1 passed | Search specs/search.feature 2 of 2 passed | "
+    + "Account settings specs/settings.feature 1 of 4 passed | Shared cart specs/shared-cart.feature 3 of 3 passed | Wishlist specs/wishlist.feature 1 of 2 passed", "feature heads");
   same(await count("details.testdata"), 2, "features with test data");
   const d = page.locator("#f-0 details.testdata");
   expect(!(await d.locator("li").first().isVisible()), "test data is open before it is clicked");
@@ -200,7 +199,7 @@ await check("cards: runner badge, time, attempts hover", async () => {
   same(await text(card("Pay with a saved card").locator(".badge.runner.jev")), "jev", "jev badge");
   same(await text(card("Pay with an expired card").locator(".badge.runner.claude")), "claude", "claude badge");
   same(await text(card("Pay with a saved card").locator(".chead .run")), "3s", "time, in whole seconds");
-  await has(`${'article.card'}:has(h3:text-is("Pay with a saved card")) .chead .run .time use[href="#i-clock"]`);
+  same(await text(card("Pay with an expired card").locator(".badge.verdict")), "failed", "verdict badge");
   same(await card("Reject a bad quantity (example 1)").locator(".chead .run").count(), 0, "time on a run under 100ms");
   const abbr = card("Update profile photo").locator(".chead abbr");
   same(await text(abbr), "3 attempts", "attempts");
@@ -366,6 +365,19 @@ await check("responsive: media per width (clip+frames, frames only, clip only, n
   same(await media(card("Filter results"), "768"), "00", "Filter results at 768");
   same(await card("Filter results").locator('.view[data-view="768"] .watch.bare.sized').count(), 1, "bare replay");
 });
+await check("responsive: Video | Screenshots stay on every run of a card that has both, the missing one disabled", async () => {
+  await chip(paid, "f");
+  await view(paid).locator('[role=tab][data-tab="video"]').click();
+  await chip(paid, "768");
+  const tabs = view(paid).locator(".tabs");
+  expect(await tabs.isVisible(), "tabs vanished at 768");
+  expect(await tabs.locator('[data-tab="video"]').isDisabled(), "Video is not disabled at 768, which has no clip");
+  same(await tabs.locator('[data-tab="shots"]').getAttribute("aria-selected"), "true", "Screenshots selected at 768");
+  expect(await view(paid).locator("figure.shot").isVisible(), "the frame isn't showing at 768");
+  await shot(paid, "25-tabs-kept-768");
+  await chip(paid, "f");
+  same(await card("Filter results").locator('.view[data-view="768"] .tabs').count(), 0, "tabs on a run with neither");
+});
 await check("responsive: a width with no media keeps its chip row", async () => {
   const c = card("Filter results");
   await chip(c, "768");
@@ -495,8 +507,61 @@ await check("lightbox: opens on the frame shown, steps with buttons and arrow ke
   await page.keyboard.press("Escape");
 });
 
-await check("footer: clip, frame and image counts", async () => {
-  same(await text(page.locator("footer")), "14 video clips · 47 frames · 49 distinct images · generated by browser-test", "footer");
+await check("sidebar: the ••• menu switches light, dark and auto; the choice is kept", async () => {
+  await page.evaluate(() => scrollTo(0, 0));
+  const theme = () => page.evaluate(() => document.documentElement.dataset.theme);
+  const bg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  const menu = page.locator("#menu");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.locator("#side-more").click();
+  expect(await menu.isVisible(), "menu did not open");
+  same(await menu.locator('[aria-checked="true"]').textContent(), "Auto", "preference at first");
+  same(await theme(), "light", "auto, under a light system");
+  const light = await bg();
+  await menu.locator('[data-theme="dark"]').click();
+  same(await theme(), "dark", "after Dark");
+  expect((await bg()) !== light, "the page did not change color");
+  await page.waitForTimeout(300); // the steps' color eases over .15s
+  await shot(page, "14-theme-dark");
+  await page.keyboard.press("Escape");
+  expect(!(await menu.isVisible()), "Escape did not close the menu");
+  await page.reload();
+  same(await theme(), "dark", "after a reload");
+  await page.locator("#side-more").click();
+  await menu.locator('[data-theme="auto"]').click();
+  same(await theme(), "light", "Auto, under a light system");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "dark", null, { timeout: 2000 })
+    .catch(() => { throw new Error("Auto did not follow the system to dark"); });
+  await page.mouse.click(900, 20);
+  expect(!(await menu.isVisible()), "a click outside did not close the menu");
+  await page.emulateMedia({ colorScheme: null });
+  await page.evaluate(() => localStorage.removeItem("browser-test-theme"));
+});
+await check("sidebar: drag, arrow keys and double-click resize it; the width is kept", async () => {
+  await page.evaluate(() => scrollTo(0, 0));
+  const side = page.locator("#side-wrap"), h = page.locator("#side-resize");
+  const w = () => side.evaluate((e) => Math.round(e.getBoundingClientRect().width));
+  const start = await w();
+  const box = await h.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2, { steps: 4 });
+  await page.mouse.up();
+  const dragged = await w();
+  expect(Math.abs(dragged - (start + 80)) <= 8, `drag by 80px: ${start} -> ${dragged}`);
+  same(await page.evaluate(() => localStorage.getItem("browser-test-side-w")), String(dragged), "kept width");
+  await h.focus();
+  await page.keyboard.press("ArrowLeft");
+  same(await w(), dragged - 16, "ArrowLeft");
+  await page.keyboard.press("Shift+ArrowRight");
+  same(await w(), dragged + 32, "Shift+ArrowRight");
+  await page.mouse.move(0, 0);
+  await page.reload();
+  same(await w(), dragged + 32, "width after a reload");
+  await page.locator("#side-resize").dblclick();
+  same(await w(), start, "width after a double-click");
+  same(await page.evaluate(() => localStorage.getItem("browser-test-side-w")), null, "kept width after a double-click");
 });
 
 // --- narrow ----------------------------------------------------------------------------------------------------
@@ -516,11 +581,10 @@ const min = await open("run-min/report.html");
 await check("report-min: all passed, no Needs attention, no findings, nav with the one feature", async () => {
   await shot(min, "50-min-full-page", { fullPage: true });
   same(await min.title(), "Browser test — all passed", "title");
-  same((await tallyOf(min)).join("/"), "0 failed (zero)/2 passed", "tally");
+  same((await tallyOf(min)).join("/"), "2 passed", "tally (no segment for a count of zero)");
   for (const sel of ["section.attention", "section.findings"]) expect(!(await min.locator(sel).isVisible()), `${sel} is showing`);
-  same((await min.locator("nav.fnav a").allTextContents()).map((t) => t.trim()).join(","), "Sign in", "nav links");
-  same(await min.locator(".fhead .count").evaluate((e) => e.style.color), "var(--passed)", "pass count color");
-  same(await min.locator("footer").evaluate((e) => e.textContent.trim()), "3 frames · 3 distinct images · generated by browser-test", "footer");
+  same((await min.locator("nav.fnav .ghead .label").allTextContents()).join(","), "Sign in", "sidebar groups");
+  same(await min.locator(".fhead .count").evaluate((e) => e.style.getPropertyValue("--v")), "var(--passed)", "pass count color");
 });
 await min.close();
 

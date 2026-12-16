@@ -641,6 +641,17 @@ function responsiveReplays(db, scenarios) {
 // screenshots (run.db holds them as blobs, and Jev never writes them to disk), and the cut clips already in video/.
 // Nothing is embedded, so the HTML stays small and loads over file:// with no server. The folder is gitignored
 // with the rest of {directory}/tmp, and copying it copies a working report.
+// The agent-tools design system the report is drawn in: its fonts and stylesheet, from assets/ (links to the repo's
+// design/ folder, which an installed plugin holds as plain files). Put into the report itself, so it stays one file
+// that opens anywhere with no network.
+function designCSS() {
+  return ["fonts.css", "agent-tools.css"].map((f) => {
+    const file = path.join(import.meta.dir, "..", "assets", f);
+    if (!fs.existsSync(file)) die(`Missing ${f} at ${file}`);
+    return fs.readFileSync(file, "utf8");
+  }).join("\n");
+}
+
 function build(db, runDir) {
   const data = summarize(db);
   const images = {};
@@ -695,7 +706,9 @@ function build(db, runDir) {
   // A function, not the string: `$&` or `$'` in a failure reason or an axe summary would otherwise be read as a
   // replacement pattern and corrupt the JSON.
   const outFile = path.join(runDir, "report.html");
-  fs.writeFileSync(outFile, fs.readFileSync(template, "utf8").replace("__DATA__", () => payload));
+  fs.writeFileSync(outFile, fs.readFileSync(template, "utf8")
+    .replace("/*__AGENT_TOOLS_CSS__*/", () => designCSS())
+    .replace("__DATA__", () => payload));
   return { out: path.resolve(outFile), bytes: fs.statSync(outFile).size, frames, images: Object.keys(images).length,
            ...(video.count && { clips: video.count, clip_bytes: video.bytes, cut: video.cut }),
            ...(video.problems.length && { video_problems: video.problems }) };

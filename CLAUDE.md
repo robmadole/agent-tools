@@ -30,6 +30,16 @@ The manifest schema follows `https://anthropic.com/claude-code/marketplace.schem
   - `one-at-a-time` — The human says a list of questions, notes, or decisions is too much. Break it into single items, rewrite each to stand alone (no cross-references, no thread shorthand), and hand them over one per message, waiting for an answer before the next.
   - `explain-it` — `/explain-it setup|new <name>|view [name]`: set a repo up for animated explainers, start one (asks what it explains, then writes an outline for the human to approve), or open one in the browser. A thin wrapper over the `@explain-it/core` CLI run through `npx`; the authoring rules come from `npx @explain-it/core guide`, not this skill.
 
+## Design System
+
+The tools with a web UI (deskcheck's review page, browser-test's report) share one design system, drawn in the Paper file "Agent tools design system" (tokens in its Theme tab, `--at-*` light and `--at-dark-*` dark; components on a page per tool). The code side lives in `design/`:
+
+- **`tokens.paper.css`** — Paper's token export (`get_tokens`, format css). After changing tokens in Paper, export again over this file; never edit it by hand.
+- **`agent-tools.css`** — the shared stylesheet. Its block between `tokens:start` and `tokens:end` is built from `tokens.paper.css` by `scripts/design-sync.py` (the `--at-dark-*` set becomes the `--at-*` names under `data-theme="dark"` and `prefers-color-scheme: dark`); the rest is hand-written and uses only `--at-*` tokens.
+- **`fonts.css`** — Geist and Geist Mono, embedded.
+
+Each tool reaches these through symlinks in its `assets/`. Claude Code copies a link's target into the plugin's install when the target is elsewhere in the marketplace, so installed tools get real files. Edit `design/`, never the links. `scripts/design-sync.py` rebuilds the token block and creates missing links (`--check` changes nothing and exits 1 if anything is stale); `bump-plugin-versions.sh` bumps every plugin that links to a staged `design/` file.
+
 ## Adding a New Skill
 
 1. Create a directory under `plugins/<plugin-name>/skills/<skill-name>/`.
@@ -43,4 +53,5 @@ The top-level `skills/` directory contains symlinks to the canonical skill direc
 
 - **`scripts/deploy-skills.sh`** — Creates and maintains these symlinks. It removes stale symlinks, detects naming collisions across plugins, and creates relative symlinks. Idempotent and safe to run repeatedly.
 - **`scripts/bump-plugin-versions.sh`** — Detects which plugins have staged changes and increments their patch version in both `plugins/<name>/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json`. Skips plugins whose `plugin.json` is already staged (assumes a manual version bump).
-- **`lefthook.yml`** — Configures pre-commit hooks that run `deploy-skills.sh` and `bump-plugin-versions.sh`, auto-staging any modified files. Run `lefthook install` after cloning to activate the hooks.
+- **`scripts/design-sync.py`** — Builds `design/agent-tools.css`'s token block from the Paper export and keeps each tool's links to `design/` in place. See Design System.
+- **`lefthook.yml`** — Configures pre-commit hooks that run `design-sync.py`, `deploy-skills.sh` and `bump-plugin-versions.sh` in that order, auto-staging any modified files. Run `lefthook install` after cloning to activate the hooks.
