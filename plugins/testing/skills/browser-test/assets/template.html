@@ -35,7 +35,6 @@
     --side-w: 300px;
     --mono: var(--at-font-mono);
     --sans: var(--at-font-sans);
-    --card-shadow: 0 1px 2px rgb(60 48 36 / 5%), 0 12px 28px -18px rgb(60 48 36 / 18%);
   }
   * { box-sizing: border-box; }
   /* An <svg hidden> is a foreign element and doesn't reliably pick up the UA [hidden] rule, so the
@@ -167,7 +166,7 @@
 
   /* A scenario: its head, then the evidence beside the steps. */
   .card { display: flex; flex-direction: column; gap: 18px; padding: 22px; border-radius: var(--at-radius-card);
-          background: var(--at-card); border: 1px solid var(--at-line); box-shadow: var(--card-shadow); }
+          background: var(--at-card); border: 1px solid var(--at-line); box-shadow: var(--at-shadow-card); }
   .card.failed { border-color: color-mix(in srgb, var(--at-fail) 35%, transparent); }
   .card.incomplete { border-color: color-mix(in srgb, var(--at-warn) 35%, transparent); }
   article.card:target { outline: 2px solid color-mix(in srgb, var(--at-accent) 45%, transparent); outline-offset: 3px; }

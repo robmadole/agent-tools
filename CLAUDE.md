@@ -35,7 +35,9 @@ The manifest schema follows `https://anthropic.com/claude-code/marketplace.schem
 The tools with a web UI (deskcheck's review page, browser-test's report) share one design system, drawn in the Paper file "Agent tools design system" (tokens in its Theme tab, `--at-*` light and `--at-dark-*` dark; components on a page per tool). The code side lives in `design/`:
 
 - **`tokens.paper.css`** — Paper's token export (`get_tokens`, format css). After changing tokens in Paper, export again over this file; never edit it by hand.
-- **`agent-tools.css`** — the shared stylesheet. Its block between `tokens:start` and `tokens:end` is built from `tokens.paper.css` by `scripts/design-sync.py` (the `--at-dark-*` set becomes the `--at-*` names under `data-theme="dark"` and `prefers-color-scheme: dark`); the rest is hand-written and uses only `--at-*` tokens.
+- **`agent-tools.css`** — the shared stylesheet. Its block between `tokens:start` and `tokens:end` is built from `tokens.paper.css` by `scripts/design-sync.py` (the `--at-dark-*` set becomes the `--at-*` names under `data-theme="dark"` and `prefers-color-scheme: dark`); the rest is hand-written and uses only `--at-*` tokens. Values Paper can't hold as tokens (shadows, e.g. `--at-shadow-card`) are defined there by hand, light and dark.
+
+Both tools draw only from these tokens: no colors of their own. deskcheck links `/assets/agent-tools.css` (served by `server.py`); browser-test's `report.js` inlines it into each report. A color a tool needs that has no token gets one in Paper first, `--at-*` and `--at-dark-*`, then an export.
 - **`fonts.css`** — Geist and Geist Mono, embedded.
 
 Icons are Font Awesome Pro 7.3.1, Classic Regular (`far`) only, in every tool: official SVGs fetched with the `fa` CLI and inlined into each page's sprite. `.font-awesome.md` has the commands and where each tool's sprite lives.
