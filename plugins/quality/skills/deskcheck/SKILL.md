@@ -456,7 +456,17 @@ focused item reviewed and goes to the next, `Space`/`Shift+Space` scroll the
 diff pane half a page down/up, `:` opens a centered dialog to send Claude a
 message (see `REVIEWER_MESSAGE`, §4), `Esc` closes the panel or clears
 focus. The focused item gets a highlight outline and is expanded if it was
-collapsed; keys are ignored while typing in a comment composer.
+collapsed (one taller than the screen lands with its top in view); keys are
+ignored while typing in a comment composer. Two tabs grow out of the outline:
+an eye on its left edge (what `:` attaches) and the keys that act on the item
+(`j`/`k`, `m`, `?`) at its top right.
+
+**Floating bar** — when a hunk or file is taller than the screen and its head
+has scrolled away, a glass bar floats at the bottom right of the reading
+column: the file, how far through (lines of a hunk, hunks of a file), and per
+level a capsule to jump back to its head or mark it reviewed (marking first
+jumps to the head, then checks it off there). It stays clear of the page's own
+buttons and, at the end of a section, settles beside "Mark section reviewed".
 
 ## Scripts
 

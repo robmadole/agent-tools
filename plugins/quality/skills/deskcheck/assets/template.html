@@ -330,6 +330,67 @@
   .capsule .mark.on .when-on { display:inline; }
   .capsule .mark.on .when-off { display:none; }
 
+  /* ===== Floating bar: a long hunk or file whose head has scrolled away =====
+     Right edge of the reading column, at the bottom. Quiet while you read; it
+     firms up on hover, keyboard focus, or once the item's end is in view. */
+  /* The dock is a sticky, zero-height line inside the section, just before its
+     closing row: the browser keeps the bar 18px off the bottom of the view as
+     you scroll (no script in the loop, so it never trails the page). Once the
+     whole closing row is in view the dock rests at its own place and the bar
+     glides down and left onto that row, beside "Mark section reviewed"
+     (.docked, set by fbarDraw). The closing row's capsule sits 32-60px below
+     the dock; 78px of stick keeps that row in view before the dock lets go. */
+  /* sticky measures from inside #content's 160px bottom padding, hence - 160px */
+  .fbar-dock { position:sticky; bottom:calc(78px - 160px); height:0; z-index:20; }
+  #fbar { position:absolute; bottom:-60px; display:flex; align-items:center; gap:12px;
+          height:42px; padding:0 4px 0 16px; box-sizing:border-box; border-radius:999px;
+          /* the side bar's glass */
+          background:linear-gradient(160deg, var(--at-glass-top) 0%, var(--at-glass-bottom) 100%);
+          -webkit-backdrop-filter:blur(24px) saturate(140%); backdrop-filter:blur(24px) saturate(140%);
+          border:1px solid var(--at-glass-edge);
+          box-shadow:0 1px 0 var(--at-glass-highlight) inset, 0 12px 30px -12px var(--at-glass-shadow),
+                     0 2px 6px rgba(60,48,36,.06);
+          font-family:var(--at-font-mono); font-size:12px; line-height:16px; color:var(--at-faint);
+          white-space:nowrap;
+          /* arrives and leaves with a fade and a slight zoom from its right end */
+          transform-origin:right center; opacity:0; transform:translateY(6px) scale(.96);
+          visibility:hidden; pointer-events:none;
+          transition:opacity .18s ease, transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .2s ease,
+                     visibility 0s linear .22s; }
+  #fbar.show { opacity:1; transform:none; visibility:visible; pointer-events:auto;
+               transition:opacity .18s ease, transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .2s ease,
+                          visibility 0s; }
+  /* centered on the closing row's 28px capsule */
+  #fbar.docked { bottom:-67px; }
+  /* once it's up, moving between floating and docked is a glide, not a jump */
+  #fbar.show.glide { transition:opacity .18s ease, transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .2s ease,
+                                visibility 0s, right .32s cubic-bezier(.2,.8,.2,1), bottom .32s cubic-bezier(.2,.8,.2,1); }
+  @media (prefers-reduced-motion: reduce) { #fbar.show.glide { transition:opacity .18s ease, visibility 0s; } }
+  #fbar.active, #fbar:hover, #fbar:focus-within {
+    box-shadow:0 1px 0 var(--at-glass-highlight) inset, 0 20px 50px -12px var(--at-glass-shadow),
+               0 2px 6px rgba(60,48,36,.06); }
+  @media (prefers-reduced-motion: reduce) { #fbar, #fbar.show { transform:none; } }
+  #fbar .fb-path { min-width:0; color:var(--at-muted); font-weight:500; overflow:hidden; text-overflow:ellipsis; }
+  #fbar .fb-path .dir { color:var(--at-faint); font-weight:400; }
+  #fbar .fb-pos { display:flex; align-items:center; gap:8px; flex:none; font-size:11.5px; }
+  #fbar .fb-track { display:block; width:44px; height:4px; border-radius:3px; overflow:hidden;
+                    background:var(--at-track); }
+  #fbar .fb-track i { display:block; height:100%; width:0; background:var(--at-faint); }
+  #fbar .fb-groups { display:flex; gap:4px; flex:none; opacity:.7; transition:opacity .15s ease; }
+  #fbar .fb-group { display:flex; align-items:center; gap:7px; height:32px; padding:0 3px 0 10px;
+                    border-radius:999px; background:var(--at-row-pressed); }
+  #fbar .fb-group[hidden] { display:none; }
+  #fbar .fb-kind { display:flex; color:var(--at-muted); }
+  #fbar .fb-kind svg.fa-icon { width:11px; height:11px; }
+  #fbar .capsule { background:var(--at-card-raised); }
+  #fbar .capsule button { width:30px; }
+  #fbar .capsule .cap-toggle svg.fa-icon { width:8px; height:10px; }
+  #fbar.active .fb-path, #fbar:hover .fb-path, #fbar:focus-within .fb-path { color:var(--at-ink); }
+  #fbar.active .fb-pos, #fbar:hover .fb-pos, #fbar:focus-within .fb-pos { color:var(--at-muted); }
+  #fbar.active .fb-track i, #fbar:hover .fb-track i, #fbar:focus-within .fb-track i { background:var(--at-accent); }
+  #fbar.active .fb-groups, #fbar:hover .fb-groups, #fbar:focus-within .fb-groups { opacity:1; }
+  #fbar .capsule button:focus-visible { outline:none; background:var(--at-more-hover); }
+
   /* ===== Files and hunks ===== */
   .file { display:flex; flex-direction:column; gap:10px; position:relative; }
   /* right padding lines its capsule up with the hunk capsules in the card below
@@ -704,15 +765,43 @@
   .file.kbd-focus { outline-offset:10px; border-radius:6px; }
   .hunk.kbd-focus { box-shadow:0 0 0 3px var(--at-ground), 0 0 0 5px var(--at-accent); z-index:2;
                     border-radius:13px; }
-  .hunk.kbd-focus > .hunk-head { padding-left:28px; }
-  .focus-eye { position:absolute; z-index:3; width:26px; height:26px; border-radius:50%;
-               background:var(--at-accent); color:var(--at-on-done); border:2px solid var(--at-ground);
-               display:flex; align-items:center; justify-content:center;
-               box-shadow:0 2px 6px color-mix(in srgb, var(--at-accent) 35%, transparent); pointer-events:none; }
-  .focus-eye svg.fa-icon { width:13px; height:12px; }
-  .sec.kbd-focus > .focus-eye { left:-38px; top:-10px; }
-  .file.kbd-focus > .focus-eye { left:-28px; top:-2px; }
-  .hunk.kbd-focus > .focus-eye { left:-17px; top:5px; }
+  /* the ring is rounded, so what fills the hunk is too: square corners on its
+     head and body would poke across the ring's gap */
+  .hunk.kbd-focus > .hunk-head { border-radius:13px 13px 0 0; }
+  .hunk.kbd-focus > .hunk-body { border-radius:0 0 13px 13px; }
+  /* collapsed, the head is all there is: round it all the way */
+  .hunk.kbd-focus.collapsed > .hunk-head { border-radius:13px; }
+  /* Two tabs grow out of the ring in its own teal, flat where they meet it and
+     rounded on the far side: the eye on the left edge (what ":" will attach),
+     the keys along the top edge. Each sits on the ring's outer line, which is
+     20px out for a section, 10px for a file and 3px for a hunk. The eye sits
+     below the ring's rounded corner, so its flat side meets a straight edge. */
+  .focus-eye, .focus-keys { position:absolute; z-index:3; pointer-events:none;
+                            background:var(--at-accent); color:var(--at-on-done); }
+  .focus-eye { width:20px; height:24px; padding-left:2px; box-sizing:border-box; border-radius:8px 0 0 8px;
+               display:flex; align-items:center; justify-content:center; }
+  .focus-eye svg.fa-icon { width:12px; height:11px; }
+  .sec.kbd-focus > .focus-eye { left:-40px; top:6px; }
+  .file.kbd-focus > .focus-eye { left:-30px; top:6px; }
+  .hunk.kbd-focus > .focus-eye { left:-23px; top:15px; }
+  /* the keys sit at the ring's top right. For a hunk and a section they hang
+     down inside it (flat against it, rounded below); a hunk's stop short of its
+     head's buttons (setKbdFocus sets `right`). A file's sit on top of the ring
+     instead (rounded above), clear of its head row. */
+  .focus-keys { display:flex; align-items:center; gap:12px; height:20px; padding:0 10px; box-sizing:border-box;
+                border-radius:0 0 8px 8px; white-space:nowrap; }
+  .sec.kbd-focus > .focus-keys { top:-20px; }
+  .file.kbd-focus > .focus-keys { top:-30px; border-radius:8px 8px 0 0; }
+  .hunk.kbd-focus > .focus-keys { top:-3px; }
+  .focus-keys .fk { display:flex; align-items:center; gap:5px; }
+  .focus-keys kbd { display:inline-flex; align-items:center; justify-content:center; min-width:14px; height:14px;
+                    padding:0 3px; box-sizing:border-box; border-radius:3px;
+                    background:color-mix(in srgb, var(--at-on-done) 18%, transparent);
+                    font-family:var(--at-font-mono); font-size:10.5px; font-weight:600; line-height:14px; }
+  .focus-keys kbd + kbd { margin-left:-3px; }
+  .focus-keys span { font-size:11.5px; font-weight:500; line-height:14px; opacity:.88; }
+  /* one width at every level: "mark" takes the room "mark section" needs */
+  .focus-keys .fk-mark span { min-width:70px; }
 
   /* ===== Overlays: shortcuts, Message Claude, toast, reconnect ===== */
   #kbd-overlay, #msg-overlay { position:fixed; inset:0; z-index:50; display:none;
@@ -864,6 +953,9 @@ const FA_MARKDOWN = icon('<svg class="fa-icon fa-markdown" xmlns="http://www.w3.
 const FA_COMMENTS = icon('<svg class="fa-icon fa-comments" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M51.9 384.9C19.3 344.6 0 294.4 0 240 0 107.5 114.6 0 256 0S512 107.5 512 240 397.4 480 256 480c-36.5 0-71.2-7.2-102.6-20L37 509.9c-3.7 1.6-7.5 2.1-11.5 2.1-14.1 0-25.5-11.4-25.5-25.5 0-4.3 1.1-8.5 3.1-12.2l48.8-89.4zm37.3-30.2c12.2 15.1 14.1 36.1 4.8 53.2l-18 33.1 58.5-25.1c11.8-5.1 25.2-5.2 37.1-.3 25.7 10.5 54.2 16.4 84.3 16.4 117.8 0 208-88.8 208-192S373.8 48 256 48 48 136.8 48 240c0 42.8 15.1 82.4 41.2 114.7z"/></svg>');
 const FA_CHEVRON = icon('<svg class="fa-icon fa-chevron" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M207.5 103c9.4-9.4 24.6-9.4 33.9 0l200 200c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0l-183-183-183 183c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9l200-200z"/></svg>');
 const FA_ELLIPSIS = icon('<svg class="fa-icon fa-ellipsis" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M448 256a48 48 0 1 1 -96 0 48 48 0 1 1 96 0zm-176 0a48 48 0 1 1 -96 0 48 48 0 1 1 96 0zM48 304a48 48 0 1 1 0-96 48 48 0 1 1 0 96z"/></svg>');
+const FA_HUNK = icon('<svg class="fa-icon fa-hunk" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M0 88C0 74.7 10.7 64 24 64l400 0c13.3 0 24 10.7 24 24s-10.7 24-24 24L24 112C10.7 112 0 101.3 0 88zM64 256c0-13.3 10.7-24 24-24l400 0c13.3 0 24 10.7 24 24s-10.7 24-24 24L88 280c-13.3 0-24-10.7-24-24zM448 424c0 13.3-10.7 24-24 24L24 448c-13.3 0-24-10.7-24-24s10.7-24 24-24l400 0c13.3 0 24 10.7 24 24z"/></svg>');
+const FA_FILE = icon('<svg class="fa-icon fa-file" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M176 48L64 48c-8.8 0-16 7.2-16 16l0 384c0 8.8 7.2 16 16 16l256 0c8.8 0 16-7.2 16-16l0-240-88 0c-39.8 0-72-32.2-72-72l0-88zM316.1 160L224 67.9 224 136c0 13.3 10.7 24 24 24l68.1 0zM0 64C0 28.7 28.7 0 64 0L197.5 0c17 0 33.3 6.7 45.3 18.7L365.3 141.3c12 12 18.7 28.3 18.7 45.3L384 448c0 35.3-28.7 64-64 64L64 512c-35.3 0-64-28.7-64-64L0 64z"/></svg>');
+const FA_TOP = icon('<svg class="fa-icon fa-top" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M24 0C10.7 0 0 10.7 0 24S10.7 48 24 48l336 0c13.3 0 24-10.7 24-24S373.3 0 360 0L24 0zM209 135c-9.4-9.4-24.6-9.4-33.9 0L39 271c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l95-95 0 278.1c0 13.3 10.7 24 24 24s24-10.7 24-24l0-278.1 95 95c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9L209 135z"/></svg>');
 const FA_XMARK = icon('<svg class="fa-icon fa-xmark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M7.5 105c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l151 151 151-151c9.4-9.4 24.6-9.4 33.9 0s9.4 24.6 0 33.9l-151 151 151 151c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0l-151-151-151 151c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9l151-151-151-151z"/></svg>');
 const FA_FOLDER_TREE = icon('<svg class="fa-icon fa-folder-tree" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M48 24C48 10.7 37.3 0 24 0S0 10.7 0 24L0 392c0 30.9 25.1 56 56 56l184 0 0-48-184 0c-4.4 0-8-3.6-8-8l0-232 192 0 0-48-192 0 0-88zM385.5 48l31.9 21.3c10.5 7 22.9 10.7 35.5 10.7l75.2 0 0 96-192 0 0-128 49.5 0zM288 48l0 128c0 26.5 21.5 48 48 48l192 0c26.5 0 48-21.5 48-48l0-96c0-26.5-21.5-48-48-48l-75.2 0c-3.2 0-6.2-.9-8.9-2.7L412.1 8.1C404.2 2.8 394.9 0 385.5 0L336 0c-26.5 0-48 21.5-48 48zm97.5 288l33.9 22.6c9.2 6.1 20 9.4 31.1 9.4l77.6 0 0 96-192 0 0-128 49.5 0zM288 336l0 128c0 26.5 21.5 48 48 48l192 0c26.5 0 48-21.5 48-48l0-96c0-26.5-21.5-48-48-48l-77.6 0c-1.6 0-3.1-.5-4.4-1.3l-33.9-22.6c-7.9-5.3-17.1-8.1-26.6-8.1L336 288c-26.5 0-48 21.5-48 48z"/></svg>');
 const FA_COMMIT = icon('<svg class="fa-icon fa-commit" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.--><path d="M288 368a112 112 0 1 0 0-224 112 112 0 1 0 0 224zm158.2-88c-11.6 77-78 136-158.2 136S141.4 357 129.8 280L24 280c-13.3 0-24-10.7-24-24s10.7-24 24-24l105.8 0c11.6-77 78-136 158.2-136s146.6 59 158.2 136L552 232c13.3 0 24 10.7 24 24s-10.7 24-24 24l-105.8 0z"/></svg>');
@@ -2805,6 +2897,7 @@ function replay(node, cls) {
 }
 
 function applyState() {
+  fbarUpdate();   // a mark changes which items are open, so what the bar shows
   document.querySelectorAll('[data-key]').forEach(n =>
     n.classList.toggle('reviewed', !!state[n.dataset.key]));
   document.querySelectorAll('[data-mark-for]').forEach(b =>
@@ -3134,18 +3227,41 @@ const done = n => !!n.closest('[data-key].reviewed');
 
 function setKbdFocus(n) {
   if (kbdFocus) kbdFocus.classList.remove('kbd-focus');
-  document.querySelectorAll('.focus-eye').forEach(e => e.remove());
+  document.querySelectorAll('.focus-eye, .focus-keys').forEach(e => e.remove());
   kbdFocus = n;
   if (!n) return;
   // the eye on the ring: this is what ":" will attach when you message Claude
   const eye = el('span', 'focus-eye');
   eye.innerHTML = FA_EYE;
   eye.title = 'Attached when you message Claude (:)';
-  n.append(eye);
+  // and the keys that act on it, along the ring's top edge
+  const level = (n.dataset.key || '').split(':')[0];
+  const keys = el('span', 'focus-keys');
+  keys.setAttribute('aria-hidden', 'true');
+  const hint = (cls, ks, text) => {
+    const h = el('span', 'fk ' + cls);
+    ks.forEach(k => h.append(el('kbd', '', k)));
+    h.append(el('span', '', text));
+    keys.append(h);
+  };
+  hint('fk-move', ['j', 'k'], 'next / prev');
+  hint('fk-mark', ['m'], 'mark ' + level);
+  hint('fk-help', ['?'], 'shortcuts');
+  n.append(eye, keys);
+  // right-aligned; inside a hunk's ring they stop 12px short of its head's
+  // capsule. A section's capsule closes it at the bottom and a file's keys sit
+  // above its head, so theirs go 12px in from the right.
+  const cap = level === 'hunk' && n.querySelector(':scope > .hunk-head > .capsule');
+  keys.style.right = (cap ? n.getBoundingClientRect().right - cap.getBoundingClientRect().left + 12 : 12) + 'px';
   // open it and everything it sits in, so a hand-collapsed section can't hide it
   for (let a = n; a; a = a.parentElement.closest('[data-key]')) a.classList.remove('collapsed');
   n.classList.add('kbd-focus');
-  n.scrollIntoView({ block: 'center' });
+  // Center what fits on screen; a taller item lands with its top in view,
+  // not halfway down its body.
+  const fits = n.getBoundingClientRect().height < $('#content').clientHeight * 0.8;
+  // (a section's ring, and the keys tab on it, sit 40px above its box)
+  n.style.scrollMarginTop = fits ? '' : (level === 'section' ? '32px' : '16px');
+  n.scrollIntoView({ block: fits ? 'center' : 'start' });
 }
 
 // Step to the next (dir 1) or previous (dir -1) item not yet done. The first
@@ -3171,6 +3287,175 @@ async function markCurrent() {
   const btn = ownMark(kbdFocus);
   if (btn && !btn.classList.contains('on')) await toggle(btn.dataset.markFor);
   move(1);
+}
+
+// ---- Floating bar ----------------------------------------------------------
+// When the hunk or file you're reading is taller than the screen and its head
+// has scrolled away, a bar floats at the bottom right of the reading column:
+// where you are, how far through, and per level (hunk, file) a capsule to jump
+// back to its head or mark it reviewed. Not a sticky header: nothing shows
+// while an item's head is on screen.
+const FBAR_CLEAR = 70;   // px above the bottom of #content the bar occupies
+let fbarEl = null, fbarFrame = 0;
+const fbarDock = el('div', 'fbar-dock');
+
+function fbarBuild() {
+  const bar = el('div');
+  bar.id = 'fbar';
+  const pos = el('div', 'fb-pos');
+  const track = el('span', 'fb-track');
+  track.append(el('i'));
+  pos.append(track, el('span', 'fb-lines'));
+  const groups = el('div', 'fb-groups');
+  const group = kind => {
+    const g = el('div', 'fb-group');
+    g.dataset.kind = kind;
+    const k = el('span', 'fb-kind');
+    k.innerHTML = kind === 'hunk' ? FA_HUNK : FA_FILE;
+    k.title = kind === 'hunk' ? 'This hunk' : 'This file';
+    const cap = el('div', 'capsule');
+    const top = el('button', 'cap-toggle');
+    top.type = 'button';
+    top.innerHTML = FA_TOP;
+    top.title = 'Back to the top of this ' + kind;
+    const mark = el('button', 'mark');
+    mark.type = 'button';
+    mark.innerHTML = FA_CHECK;
+    mark.title = 'Mark ' + kind + ' reviewed';
+    top.onclick = () => g._node && setKbdFocus(g._node);
+    mark.onclick = async () => {
+      const n = g._node, own = n && ownMark(n);
+      if (!own) return;
+      // Marking: first do what the up-arrow does (back to its head, ringed), so
+      // you see what you're checking off, then check it off there.
+      if (!own.classList.contains('on')) {
+        setKbdFocus(n);
+        await new Promise(r => setTimeout(r, 220));
+      }
+      // the item's own button, so a single-hunk file still marks its hunk too
+      await own.onclick({ stopPropagation() {} });
+      fbarUpdate();
+    };
+    cap.append(top, mark);
+    g.append(k, cap);
+    groups.append(g);
+  };
+  group('hunk');
+  group('file');
+  bar.append(el('span', 'fb-path'), pos, groups);
+  // A mouse click leaves no focus behind, so Space keeps scrolling the diff
+  // instead of pressing the button again (keyboard focus stays put).
+  bar.addEventListener('click', ev => { if (ev.detail) ev.target.closest('button')?.blur(); });
+  fbarDock.append(bar);
+  return bar;
+}
+
+// An open item taller than the screen whose head is above the top of #content
+// and that still fills a good part of it: the reader is inside it. The bar
+// stays as its end comes into view (that's when you mark it) and leaves once
+// the item has all but scrolled away.
+const FBAR_KEEP = 160;   // px of the item still showing below the top
+function fbarLong(n, box) {
+  if (!n.offsetParent || n.classList.contains('collapsed') || !ownMark(n)) return false;
+  const head = n.firstElementChild;
+  if (!head || head.getBoundingClientRect().bottom > box.top) return false;
+  const r = n.getBoundingClientRect();
+  return r.height > box.height - FBAR_CLEAR && r.bottom > box.top + FBAR_KEEP;
+}
+
+function fbarUpdate() {
+  cancelAnimationFrame(fbarFrame);
+  fbarFrame = requestAnimationFrame(fbarDraw);
+}
+
+function fbarDraw() {
+  const content = $('#content');
+  if (!content) return;
+  const bar = fbarEl || (fbarEl = fbarBuild());
+  const box = content.getBoundingClientRect();
+  const inView = n => { const r = n.getBoundingClientRect(); return r.top < box.bottom && r.bottom > box.top; };
+  let file = null, hunk = null;
+  for (const f of content.querySelectorAll('.file[data-key]')) {
+    if (inView(f) && fbarLong(f, box)) { file = f; break; }
+  }
+  if (!file || !hidesHunks(file)) {
+    const scope = file || content;
+    for (const h of scope.querySelectorAll('.hunk[data-key]')) {
+      if (inView(h) && fbarLong(h, box)) { hunk = h; break; }
+    }
+  }
+  const inner = hunk || file;
+  if (!inner) { bar.classList.remove('show', 'glide'); return; }
+
+  const key = (file || hunk).dataset.key;
+  const path = key.slice(5, key.lastIndexOf(':'));
+  $('.fb-path', bar).replaceWith(pathLabel('fb-path', path));
+
+  // how far through: the bar's top edge, as a share of the item's height
+  const r = inner.getBoundingClientRect();
+  const reach = box.bottom - FBAR_CLEAR;
+  const frac = Math.min(1, Math.max(0, (reach - r.top) / r.height));
+  // the diff row the bar's top edge has reached: rows run top to bottom, so a
+  // binary search finds it without measuring all of them
+  // A file counts hunks (its later hunks may not be drawn yet, so it can't
+  // count rows); a hunk is drawn whole and counts its rows.
+  const parts = hunk ? hunk.querySelectorAll('.hunk-body tr:not(.meta):not(.comment-row)')
+    : file.querySelectorAll(':scope > .file-body > .hunk');
+  let lo = 0, hi = parts.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    const pr = parts[mid].getBoundingClientRect();
+    if ((hunk ? pr.bottom : pr.top) <= reach) lo = mid + 1; else hi = mid;
+  }
+  $('.fb-track i', bar).style.width = (frac * 100).toFixed(1) + '%';
+  $('.fb-lines', bar).textContent = !parts.length ? ''
+    : (hunk ? '' : 'hunk ') + Math.max(1, lo) + ' / ' + parts.length;
+  $('.fb-lines', bar).title = hunk ? 'Diff lines read, of this hunk' : 'Hunks reached, of this file';
+
+  for (const g of bar.querySelectorAll('.fb-group')) {
+    const n = g.dataset.kind === 'hunk' ? hunk : file;
+    g._node = n;
+    g.hidden = !n;
+    if (n) $('.mark', g).classList.toggle('on', !!state[n.dataset.key]);
+  }
+  bar.classList.toggle('active', r.bottom <= box.bottom);
+  // Stop short of the page's capsule column (file and hunk heads keep their
+  // capsules at the card's right edge), so the bar never covers a button there.
+  const caps = [file, hunk].filter(Boolean).map(n => ownMark(n)?.closest('.capsule')).filter(Boolean);
+  const capLeft = caps.length ? Math.min(...caps.map(cp => cp.getBoundingClientRect().left))
+    : box.right - (content.offsetWidth - content.clientWidth) - 64 - 80;
+  // into the section, just before its closing capsule (see .fbar-dock)
+  const sec = inner.closest('.sec');
+  const secEnd = sec && sec.querySelector(':scope > .sec-end');
+  if (sec && fbarDock.parentElement !== sec) secEnd ? secEnd.before(fbarDock) : sec.append(fbarDock);
+  const dock = fbarDock.getBoundingClientRect();
+  // the dock has let go of the bottom of the view and rests at its own place:
+  // the section's end is up, so the bar moves onto its closing row
+  const endCap = secEnd && secEnd.querySelector(':scope > .capsule');
+  const docked = !!endCap && fbarDock.parentElement === sec
+    && Math.abs(dock.top - secEnd.getBoundingClientRect().top) < 1;
+  let edge = capLeft - 14;   // the bar's right edge
+  // it steps left as soon as the closing capsule peeks in below it, then
+  // settles onto the row when the dock lets go: never over the button
+  if (endCap && endCap.getBoundingClientRect().top < box.bottom) {
+    const count = secEnd.querySelector('.sec-count');
+    const lefts = [endCap, count].filter(x => x && x.offsetWidth).map(x => x.getBoundingClientRect().left);
+    edge = Math.min(...lefts) - 14;
+  }
+  bar.classList.toggle('docked', docked);
+  bar.style.right = (dock.right - edge) + 'px';
+  bar.style.maxWidth = Math.max(240, edge - dock.left) + 'px';
+  // glide only once it's been up a frame, so it never slides in from a stale spot
+  if (bar.classList.contains('show')) bar.classList.add('glide');
+  bar.classList.add('show');
+}
+
+{
+  const content = $('#content');
+  content.addEventListener('scroll', fbarUpdate, { passive: true });
+  // a click can fold or unfold something (capsules, context strips, view toggles)
+  content.addEventListener('click', fbarUpdate);
+  window.addEventListener('resize', fbarUpdate);
 }
 
 function toggleKbdHelp(force) { $('#kbd-overlay').classList.toggle('open', force); }
