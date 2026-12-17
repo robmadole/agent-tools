@@ -43,7 +43,7 @@
   --at-note-tint: rgb(122 81 150 / 10%);
   --at-card: #FDFCFA;
   --at-capsule: rgb(255 255 255 / 60%);
-  --at-hunk-head: rgb(35 33 30 / 2.4%);
+  --at-hunk-head: rgb(35 33 30 / 2.5%);
   --at-line-soft: rgb(35 33 30 / 6%);
   --at-line: rgb(35 33 30 / 8%);
   --at-line-strong: rgb(35 33 30 / 14%);
@@ -60,6 +60,18 @@
   --at-warn: var(--at-drift);
   --at-flaky: var(--at-note);
   --at-serious: #A4522B;
+  --at-accent-strong: #3A7F78;
+  --at-card-raised: #FFFFFF;
+  --at-line-mid: rgb(35 33 30 / 10%);
+  --at-capsule-highlight: rgb(255 255 255 / 80%);
+  --at-add-emphasis: rgb(62 122 78 / 22%);
+  --at-del-emphasis: rgb(162 71 90 / 20%);
+  --at-scrim: rgb(35 33 30 / 22%);
+  --at-fade: rgb(244 241 236 / 95%);
+  --at-syntax-function: #3F4F7A;
+  --at-syntax-builtin: #8A4F2E;
+  --at-syntax-number: #7A3F6A;
+  --at-syntax-tag: #3E7A4E;
   --at-font-sans: "Geist", system-ui, -apple-system, sans-serif;
   --at-font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --at-text-label: 11px;
@@ -117,7 +129,7 @@
   --at-done: var(--at-accent);
   --at-difficulty: #E38FA1;
   --at-difficulty-empty: #4A3A3D;
-  --at-on-done: #FFFFFF;
+  --at-on-done: #14211F;
   --at-track: rgb(255 255 255 / 9%);
   --at-row-hover: rgb(255 255 255 / 5%);
   --at-row-pressed: rgb(0 0 0 / 18%);
@@ -132,7 +144,7 @@
   --at-note-tint: rgb(181 150 208 / 14%);
   --at-card: #2B2724;
   --at-capsule: rgb(255 255 255 / 5%);
-  --at-hunk-head: rgb(237 232 225 / 2.4%);
+  --at-hunk-head: rgb(237 232 225 / 2.5%);
   --at-line-soft: rgb(237 232 225 / 6%);
   --at-line: rgb(237 232 225 / 8%);
   --at-line-strong: rgb(237 232 225 / 14%);
@@ -143,12 +155,24 @@
   --at-del-tint: rgb(227 143 161 / 11%);
   --at-del-gutter: rgb(227 143 161 / 18%);
   --at-syntax-keyword: #E0A27E;
-  --at-syntax-string: #D6BE78;
+  --at-syntax-string: #D4BE7A;
   --at-pass: var(--at-accent);
   --at-fail: var(--at-del);
   --at-warn: var(--at-drift);
   --at-flaky: var(--at-note);
   --at-serious: #E59A6E;
+  --at-accent-strong: #8ACBC1;
+  --at-card-raised: #312C28;
+  --at-line-mid: rgb(237 232 225 / 10%);
+  --at-capsule-highlight: rgb(255 255 255 / 6%);
+  --at-add-emphasis: rgb(94 158 110 / 32%);
+  --at-del-emphasis: rgb(227 143 161 / 28%);
+  --at-scrim: rgb(0 0 0 / 45%);
+  --at-fade: rgb(40 36 32 / 95%);
+  --at-syntax-function: #A9B8E0;
+  --at-syntax-builtin: #D9A27A;
+  --at-syntax-number: #D49AC4;
+  --at-syntax-tag: #8CC29A;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -172,7 +196,7 @@
     --at-done: var(--at-accent);
     --at-difficulty: #E38FA1;
     --at-difficulty-empty: #4A3A3D;
-    --at-on-done: #FFFFFF;
+    --at-on-done: #14211F;
     --at-track: rgb(255 255 255 / 9%);
     --at-row-hover: rgb(255 255 255 / 5%);
     --at-row-pressed: rgb(0 0 0 / 18%);
@@ -187,7 +211,7 @@
     --at-note-tint: rgb(181 150 208 / 14%);
     --at-card: #2B2724;
     --at-capsule: rgb(255 255 255 / 5%);
-    --at-hunk-head: rgb(237 232 225 / 2.4%);
+    --at-hunk-head: rgb(237 232 225 / 2.5%);
     --at-line-soft: rgb(237 232 225 / 6%);
     --at-line: rgb(237 232 225 / 8%);
     --at-line-strong: rgb(237 232 225 / 14%);
@@ -198,15 +222,35 @@
     --at-del-tint: rgb(227 143 161 / 11%);
     --at-del-gutter: rgb(227 143 161 / 18%);
     --at-syntax-keyword: #E0A27E;
-    --at-syntax-string: #D6BE78;
+    --at-syntax-string: #D4BE7A;
     --at-pass: var(--at-accent);
     --at-fail: var(--at-del);
     --at-warn: var(--at-drift);
     --at-flaky: var(--at-note);
     --at-serious: #E59A6E;
+    --at-accent-strong: #8ACBC1;
+    --at-card-raised: #312C28;
+    --at-line-mid: rgb(237 232 225 / 10%);
+    --at-capsule-highlight: rgb(255 255 255 / 6%);
+    --at-add-emphasis: rgb(94 158 110 / 32%);
+    --at-del-emphasis: rgb(227 143 161 / 28%);
+    --at-scrim: rgb(0 0 0 / 45%);
+    --at-fade: rgb(40 36 32 / 95%);
+    --at-syntax-function: #A9B8E0;
+    --at-syntax-builtin: #D9A27A;
+    --at-syntax-number: #D49AC4;
+    --at-syntax-tag: #8CC29A;
   }
 }
 /* tokens:end */
+
+/* ===== Tokens Paper can't hold ===== */
+/* Paper's tokens have no shadow type, so the card shadow is defined here, light and dark, beside the generated ones. */
+:root { --at-shadow-card: 0 1px 2px rgb(60 48 36 / 5%), 0 12px 28px -18px rgb(60 48 36 / 18%); }
+:root[data-theme="dark"] { --at-shadow-card: 0 12px 28px -18px rgb(0 0 0 / 60%); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --at-shadow-card: 0 12px 28px -18px rgb(0 0 0 / 60%); }
+}
 
 /* ===== Shared components ===== */
 /* .at-* classes go here as each tool moves onto the design system. */
