@@ -32,6 +32,15 @@ for plugin_dir in "$REPO_ROOT"/plugins/*/; do
     esac
   done <<< "$staged_files"
 
+  # A staged change to a file this plugin links to elsewhere in the repo (design/, through a symlink in
+  # its assets/) changes the plugin too: its installed copy holds that file's contents.
+  if ! "$has_changes"; then
+    while IFS= read -r link; do
+      target="$(cd "$(dirname "$link")" && python3 -c "import os,sys; print(os.path.relpath(os.path.realpath(sys.argv[1]), sys.argv[2]))" "$(basename "$link")" "$REPO_ROOT")"
+      if echo "$staged_files" | grep -qxF "$target"; then has_changes=true; break; fi
+    done < <(find "$plugin_dir" -type l)
+  fi
+
   "$has_changes" || continue
 
   # Skip if the version was already manually bumped in this commit

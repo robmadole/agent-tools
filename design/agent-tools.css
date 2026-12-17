@@ -1,0 +1,212 @@
+/* agent-tools design system: the stylesheet every tool shares.
+
+   Each tool links this file from its assets/ (a symlink to here), so edit it here. The token block is
+   built from Paper ("Agent tools design system") by scripts/design-sync.py; everything after it is
+   hand-written and uses only --at-* tokens. Fonts are in fonts.css, beside this file. */
+
+/* tokens:start */
+/* Built by scripts/design-sync.py from design/tokens.paper.css. Change tokens in Paper and export
+   them; don't edit them here. */
+:root {
+  color-scheme: light;
+  --at-ground: #E7E3DD;
+  --at-ground-glow: #F3EEE6;
+  --at-ground-shade: #D9D2C8;
+  --at-glass-top: rgb(255 253 250 / 72%);
+  --at-glass-bottom: rgb(255 253 250 / 42%);
+  --at-glass-edge: rgb(255 255 255 / 70%);
+  --at-glass-highlight: rgb(255 255 255 / 90%);
+  --at-glass-shadow: rgb(60 48 36 / 22%);
+  --at-pointer-fill: #F4F1EC;
+  --at-ink: #23211E;
+  --at-text: #4A453F;
+  --at-muted: #6E6860;
+  --at-faint: #8A847B;
+  --at-accent: #2F6F6A;
+  --at-accent-hover: rgb(47 111 106 / 8%);
+  --at-accent-current: rgb(47 111 106 / 12%);
+  --at-done: var(--at-accent);
+  --at-difficulty: #A2475A;
+  --at-difficulty-empty: #E5D3D3;
+  --at-on-done: #FFFFFF;
+  --at-track: rgb(35 33 30 / 9%);
+  --at-row-hover: rgb(255 255 255 / 50%);
+  --at-row-pressed: rgb(35 33 30 / 7%);
+  --at-row-open: rgb(255 255 255 / 85%);
+  --at-row-open-ring: rgb(60 48 36 / 5%);
+  --at-more-hover: rgb(35 33 30 / 6%);
+  --at-more-active: rgb(35 33 30 / 10%);
+  --at-drift: #9A6416;
+  --at-drift-tint: rgb(176 120 40 / 12%);
+  --at-note: #7A5196;
+  --at-note-strong: #5E3B7A;
+  --at-note-tint: rgb(122 81 150 / 10%);
+  --at-card: #FDFCFA;
+  --at-capsule: rgb(255 255 255 / 60%);
+  --at-hunk-head: rgb(35 33 30 / 2.4%);
+  --at-line-soft: rgb(35 33 30 / 6%);
+  --at-line: rgb(35 33 30 / 8%);
+  --at-line-strong: rgb(35 33 30 / 14%);
+  --at-add: #3E7A4E;
+  --at-add-tint: rgb(62 122 78 / 9%);
+  --at-add-gutter: rgb(62 122 78 / 13%);
+  --at-del: var(--at-difficulty);
+  --at-del-tint: rgb(162 71 90 / 8%);
+  --at-del-gutter: rgb(162 71 90 / 12%);
+  --at-syntax-keyword: #9A4A2F;
+  --at-syntax-string: #7A6420;
+  --at-pass: var(--at-accent);
+  --at-fail: var(--at-del);
+  --at-warn: var(--at-drift);
+  --at-flaky: var(--at-note);
+  --at-serious: #A4522B;
+  --at-font-sans: "Geist", system-ui, -apple-system, sans-serif;
+  --at-font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --at-text-label: 11px;
+  --at-text-gutter: 11.5px;
+  --at-text-mono: 12px;
+  --at-text-code: 12.5px;
+  --at-text-path: 13px;
+  --at-text-nav: 14px;
+  --at-text-summary: 16.5px;
+  --at-text-title: 30px;
+  --at-font-weight-regular: 400;
+  --at-font-weight-medium: 500;
+  --at-font-weight-semibold: 600;
+  --at-tracking-title: -0.02em;
+  --at-tracking-meta: 0.02em;
+  --at-tracking-tag: 0.04em;
+  --at-tracking-label: 0.08em;
+  --at-leading-mono: 16px;
+  --at-leading-nav: 19px;
+  --at-leading-code: 21px;
+  --at-leading-summary: 27px;
+  --at-leading-title: 36px;
+  --at-bar-height: 4px;
+  --at-pentagon: 18px;
+  --at-drawer-gap: 24px;
+  --at-gutter: 44px;
+  --at-sign: 22px;
+  --at-radius-bar: 3px;
+  --at-radius-file: 6px;
+  --at-radius-button: 7px;
+  --at-radius-row: 12px;
+  --at-radius-card: 14px;
+  --at-radius-panel: 22px;
+  --at-radius-pill: 999px;
+}
+/* Dark: set data-theme="dark", or leave data-theme off to follow the OS. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --at-ground: #24211E;
+  --at-ground-glow: #3A342D;
+  --at-ground-shade: #2F2A25;
+  --at-glass-top: rgb(255 246 232 / 10%);
+  --at-glass-bottom: rgb(255 246 232 / 4%);
+  --at-glass-edge: rgb(255 255 255 / 10%);
+  --at-glass-highlight: rgb(255 255 255 / 8%);
+  --at-glass-shadow: rgb(0 0 0 / 55%);
+  --at-pointer-fill: #2D2925;
+  --at-ink: #EDE8E1;
+  --at-text: #CFC8BE;
+  --at-muted: #A39C92;
+  --at-faint: #7D766D;
+  --at-accent: #7DC2B8;
+  --at-accent-hover: rgb(125 194 184 / 10%);
+  --at-accent-current: rgb(125 194 184 / 16%);
+  --at-done: var(--at-accent);
+  --at-difficulty: #E38FA1;
+  --at-difficulty-empty: #4A3A3D;
+  --at-on-done: #FFFFFF;
+  --at-track: rgb(255 255 255 / 9%);
+  --at-row-hover: rgb(255 255 255 / 5%);
+  --at-row-pressed: rgb(0 0 0 / 18%);
+  --at-row-open: rgb(255 246 232 / 8%);
+  --at-row-open-ring: rgb(255 255 255 / 8%);
+  --at-more-hover: rgb(255 255 255 / 6%);
+  --at-more-active: rgb(255 255 255 / 10%);
+  --at-drift: #E2B56B;
+  --at-drift-tint: rgb(226 181 107 / 14%);
+  --at-note: #B596D0;
+  --at-note-strong: #CDB4E3;
+  --at-note-tint: rgb(181 150 208 / 14%);
+  --at-card: #2B2724;
+  --at-capsule: rgb(255 255 255 / 5%);
+  --at-hunk-head: rgb(237 232 225 / 2.4%);
+  --at-line-soft: rgb(237 232 225 / 6%);
+  --at-line: rgb(237 232 225 / 8%);
+  --at-line-strong: rgb(237 232 225 / 14%);
+  --at-add: #5E9E6E;
+  --at-add-tint: rgb(94 158 110 / 13%);
+  --at-add-gutter: rgb(94 158 110 / 20%);
+  --at-del: var(--at-difficulty);
+  --at-del-tint: rgb(227 143 161 / 11%);
+  --at-del-gutter: rgb(227 143 161 / 18%);
+  --at-syntax-keyword: #E0A27E;
+  --at-syntax-string: #D6BE78;
+  --at-pass: var(--at-accent);
+  --at-fail: var(--at-del);
+  --at-warn: var(--at-drift);
+  --at-flaky: var(--at-note);
+  --at-serious: #E59A6E;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --at-ground: #24211E;
+    --at-ground-glow: #3A342D;
+    --at-ground-shade: #2F2A25;
+    --at-glass-top: rgb(255 246 232 / 10%);
+    --at-glass-bottom: rgb(255 246 232 / 4%);
+    --at-glass-edge: rgb(255 255 255 / 10%);
+    --at-glass-highlight: rgb(255 255 255 / 8%);
+    --at-glass-shadow: rgb(0 0 0 / 55%);
+    --at-pointer-fill: #2D2925;
+    --at-ink: #EDE8E1;
+    --at-text: #CFC8BE;
+    --at-muted: #A39C92;
+    --at-faint: #7D766D;
+    --at-accent: #7DC2B8;
+    --at-accent-hover: rgb(125 194 184 / 10%);
+    --at-accent-current: rgb(125 194 184 / 16%);
+    --at-done: var(--at-accent);
+    --at-difficulty: #E38FA1;
+    --at-difficulty-empty: #4A3A3D;
+    --at-on-done: #FFFFFF;
+    --at-track: rgb(255 255 255 / 9%);
+    --at-row-hover: rgb(255 255 255 / 5%);
+    --at-row-pressed: rgb(0 0 0 / 18%);
+    --at-row-open: rgb(255 246 232 / 8%);
+    --at-row-open-ring: rgb(255 255 255 / 8%);
+    --at-more-hover: rgb(255 255 255 / 6%);
+    --at-more-active: rgb(255 255 255 / 10%);
+    --at-drift: #E2B56B;
+    --at-drift-tint: rgb(226 181 107 / 14%);
+    --at-note: #B596D0;
+    --at-note-strong: #CDB4E3;
+    --at-note-tint: rgb(181 150 208 / 14%);
+    --at-card: #2B2724;
+    --at-capsule: rgb(255 255 255 / 5%);
+    --at-hunk-head: rgb(237 232 225 / 2.4%);
+    --at-line-soft: rgb(237 232 225 / 6%);
+    --at-line: rgb(237 232 225 / 8%);
+    --at-line-strong: rgb(237 232 225 / 14%);
+    --at-add: #5E9E6E;
+    --at-add-tint: rgb(94 158 110 / 13%);
+    --at-add-gutter: rgb(94 158 110 / 20%);
+    --at-del: var(--at-difficulty);
+    --at-del-tint: rgb(227 143 161 / 11%);
+    --at-del-gutter: rgb(227 143 161 / 18%);
+    --at-syntax-keyword: #E0A27E;
+    --at-syntax-string: #D6BE78;
+    --at-pass: var(--at-accent);
+    --at-fail: var(--at-del);
+    --at-warn: var(--at-drift);
+    --at-flaky: var(--at-note);
+    --at-serious: #E59A6E;
+  }
+}
+/* tokens:end */
+
+/* ===== Shared components ===== */
+/* .at-* classes go here as each tool moves onto the design system. */

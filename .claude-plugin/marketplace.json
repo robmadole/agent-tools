@@ -18,7 +18,7 @@
         "gherkin",
         "elixir"
       ],
-      "version": "1.0.37"
+      "version": "1.0.39"
     },
     {
       "name": "develop",
@@ -42,7 +42,7 @@
         "review",
         "pull-request"
       ],
-      "version": "1.0.25"
+      "version": "1.0.26"
     },
     {
       "name": "humanity",

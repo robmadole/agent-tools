@@ -4,202 +4,278 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Browser Test Report</title>
+<script>
+// Resolve the saved theme (light | dark | auto) before first paint, so a dark page never flashes light. Auto follows
+// the OS, live. As deskcheck's, but kept in localStorage: the report opens as a file, which has no cookies.
+(() => {
+  const mq = matchMedia("(prefers-color-scheme: dark)");
+  const apply = () => {
+    let t = "auto";
+    try { t = localStorage.getItem("browser-test-theme") || "auto"; } catch {}
+    if (!["light", "dark", "auto"].includes(t)) t = "auto";
+    document.documentElement.dataset.theme = t === "auto" ? (mq.matches ? "dark" : "light") : t;
+    document.documentElement.dataset.themePref = t;
+  };
+  apply();
+  mq.addEventListener("change", apply);
+  window.applyTheme = apply;
+})();
+</script>
+<!-- The agent-tools design system (design/agent-tools.css and its fonts), put in here by report.js so the report
+     stays one file with no network requests. -->
+<style>/*__AGENT_TOOLS_CSS__*/</style>
 <style>
   :root {
-    /* Surfaces, darkest to lightest: the nav's well, the page, cards, controls, the selected thing. */
-    --well: #090C11; --bg: #131922; --surface: #1A212B; --surface2: #212938; --sel: #313B4E; --border: #2E3646;
-    /* Text: primary, secondary, muted. Muted still clears 4.5:1 on a card, since it carries file paths. */
-    --tp: #E6EDF3; --ts: #8B98A9; --tm: #7D8A9D;
-    /* Status. Each has an ink: the lighter tint for text that sits on that status's own tinted surface. */
-    --passed: #3FB950; --failed: #F85149; --incomplete: #D29922; --flaky: #DB61A2;
-    --not_run: var(--tm); --skipped: var(--tm);
-    --failed-ink: #F0A6A3; --incomplete-ink: #EFCE7B; --flaky-ink: #F2A7CF;
-    /* Runners: Jev's violet and Claude's clay. */
-    --jev: #A371F7; --claude: #D97757;
-    /* axe-core's impact levels, used by every focus. Three of them are the status colors they read as. */
-    --critical: var(--failed); --serious: #F0883E; --moderate: var(--incomplete); --minor: var(--ts);
-    /* Icon sizes, three only: beside small and mono text, beside body text and in controls, beside a heading. */
-    /* Feature and scenario headings, and the nav buttons that name them. */
-    --heading: 15px;
-    --i-sm: 12px; --i-md: 14px; --i-lg: 16px; --i-xl: 20px;
-    --mono: ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, monospace;
-    --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    /* Status by name, so the markup can say style="--v: var(--failed)". All of them are design-system tokens,
+       which switch with the color scheme. */
+    --passed: var(--at-pass); --failed: var(--at-fail); --incomplete: var(--at-warn); --flaky: var(--at-flaky);
+    --not_run: var(--at-faint); --skipped: var(--at-faint);
+    /* axe-core's impact levels, used by every focus. */
+    --critical: var(--at-fail); --serious: var(--at-serious); --moderate: var(--at-warn); --minor: var(--at-faint);
+    --side-w: 300px;
+    --mono: var(--at-font-mono);
+    --sans: var(--at-font-sans);
+    --card-shadow: 0 1px 2px rgb(60 48 36 / 5%), 0 12px 28px -18px rgb(60 48 36 / 18%);
   }
   * { box-sizing: border-box; }
   /* An <svg hidden> is a foreign element and doesn't reliably pick up the UA [hidden] rule, so the
-     icon sprite lays out as a 300x150 blank block above the header without this. */
+     icon sprite lays out as a 300x150 blank block above the page without this. */
   [hidden] { display: none !important; }
-  /* Every jump scrolls smoothly: nav buttons, Needs attention rows, finding links, Back to top. Instant with reduced
-     motion. */
+  /* Every jump scrolls smoothly: sidebar links, Needs attention rows, finding links. Instant with reduced motion. */
   html { scroll-behavior: smooth; }
-  @media (prefers-reduced-motion: reduce) { html, nav.fnav .list { scroll-behavior: auto; } }
-  body { margin: 0; background: var(--bg); color: var(--tp); font: 14px/1.5 var(--sans); }
-  .wrap { max-width: 1280px; margin: 0 auto; }
-
-  /* The whole header is one sticky bar: the feature nav, then the run's tally on its right. No top padding, so
-     once stuck the well and the tally sit flush against the top of the window. Its page-colored background hides
-     cards scrolling through the gap below them. */
-  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: stretch; gap: 10px;
-           margin-top: 22px; padding: 0 36px 8px; background: var(--bg); }
-  /* The run's tally as one joined group, failed first. A count of zero greys its icon out. */
-  .tally { flex: none; display: inline-flex; margin: 0; border: 1px solid var(--border); border-radius: 12px; overflow: hidden;
-           background: var(--surface); transition: box-shadow 0.15s; }
-  .tally > span { display: inline-flex; align-items: center; gap: 9px; padding: 0 20px; font-size: 15px; font-weight: 600;
-                  font-variant-numeric: tabular-nums; }
-  .tally > span + span { border-left: 1px solid var(--border); }
-  .tally .i { width: var(--i-lg); height: var(--i-lg); color: var(--v); }
-  header.stuck .tally { border-radius: 0 0 12px 12px; box-shadow: 0 10px 22px rgba(0, 0, 0, 0.6); }
-  .tally .zero { color: var(--tm); }
-  .tally .zero .i { color: var(--tm); opacity: 0.55; }
+  @media (prefers-reduced-motion: reduce) { html, aside.side { scroll-behavior: auto; } }
+  body { margin: 0; min-height: 100vh; font: 14px/1.45 var(--sans); color: var(--at-text);
+         background: var(--at-ground);
+         background-image: radial-gradient(ellipse 50% 40% at 8% 6%, var(--at-ground-glow) 0%, transparent 70%),
+                           radial-gradient(ellipse 50% 50% at 92% 100%, var(--at-ground-shade) 0%, transparent 70%);
+         background-attachment: fixed;
+         -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  .i { width: 1em; height: 1em; fill: currentColor; flex: none; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; padding: 0 !important; border: 0 !important; }
+  a { color: inherit; }
+  :focus-visible { outline: 2px solid var(--at-accent); outline-offset: 2px; }
 
-  /* Where to look: one linked row per thing that needs a person, before any feature. */
-  section.attention { padding: 24px 36px 4px; }
-  /* One button per feature, sticky over the report, scrolling sideways when there are more than fit. */
-  /* Flat on the page at the top: nothing to separate it from yet. Once stuck it becomes an inset well, darker than
-     the page, that lifts off the content scrolling under it. The padding never changes, so nothing moves. */
-  /* The -10px pulls the nav out by its own padding, so the first button's edge lines up with the cards below. Once
-     stuck, the well overhangs the content column by those 10px instead. */
-  nav.fnav { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; margin-left: -10px;
-             padding: 10px; border-radius: 12px; background: transparent;
-             transition: background-color 0.15s, box-shadow 0.15s; }
-  nav.fnav .list { position: relative; flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none;
-                   scroll-behavior: smooth; }
-  nav.fnav .list::-webkit-scrollbar { display: none; }
-  /* Back to top: outside the scrolling list, so it is always on the right whatever the list's scroll. */
-  nav.fnav .top { all: unset; flex: none; cursor: pointer; display: grid; place-items: center; width: 34px; height: 34px;
-                  border-radius: 7px; color: var(--ts); }
-  /* Only once stuck: at the top of the page there is nowhere to go back to, and its appearing as you scroll is
-     what says what it does. */
-  header:not(.stuck) nav.fnav .top { display: none; }
-  header.stuck nav.fnav .top { animation: top-in 0.15s ease-out; }
-  @keyframes top-in { from { opacity: 0; transform: translateY(3px); } }
-  @media (prefers-reduced-motion: reduce) { header.stuck nav.fnav .top { animation: none; } }
-  nav.fnav .top:hover { color: var(--tp); background: var(--surface); }
-  nav.fnav .top:focus-visible { outline: 2px solid var(--ts); outline-offset: -2px; }
-  nav.fnav .top .i { width: var(--i-md); height: var(--i-md); color: currentColor; }
-  /* Square on top once stuck, flush with the top of the window. */
-  header.stuck nav.fnav { background: var(--well); border-radius: 0 0 12px 12px; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6), 0 10px 22px rgba(0, 0, 0, 0.6); }
-  nav.fnav a { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 8px 15px; border-radius: 8px;
-               font-size: var(--heading); color: var(--ts); text-decoration: none; white-space: nowrap; }
-  nav.fnav a:hover { color: var(--tp); background: var(--surface); }
-  nav.fnav a[aria-current="true"] { color: var(--tp); background: var(--sel); }
-  nav.fnav a:focus-visible { outline: 2px solid var(--ts); outline-offset: -2px; }
-  nav.fnav .i { width: var(--i-md); height: var(--i-md); color: var(--v); }
-  section.feature, .card, section.findings { scroll-margin-top: 80px; }
-  section.attention h2 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
-  section.attention ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-  section.attention li > a, section.attention li > div { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px;
-        padding: 11px 14px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border);
-        color: var(--tp); text-decoration: none; font-size: 13.5px; }
-  section.attention li > a:hover { border-color: var(--ts); }
-  section.attention li > a:focus-visible { outline: 2px solid var(--ts); outline-offset: 2px; }
-  section.attention .i { width: var(--i-md); height: var(--i-md); color: var(--v); margin-top: 0.2em; }
-  section.attention .why { display: block; margin-top: 2px; font: 11.5px/1.6 var(--mono); color: var(--ts); }
-  section.attention ul ul { margin: 6px 0 0; gap: 2px; font: 11.5px/1.6 var(--mono); color: var(--ts); }
+  /* The page: a glass sidebar that stays put, and the reading column beside it. */
+  .shell { display: grid; grid-template-columns: var(--side-w) minmax(0, 960px); gap: 60px; align-items: start;
+           padding: 24px 40px 24px 24px; }
+  /* A label: small caps of the sidebar and section heads. */
+  .label { margin: 0; font: 500 12px/16px var(--sans); letter-spacing: var(--at-tracking-label); text-transform: uppercase;
+           color: var(--at-muted); }
 
-  section.feature { padding: 34px 36px 0; }
-  .fhead { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px;
-           margin-bottom: 14px; }
-  .fhead h2 { margin: 0 0 4px; font-size: var(--heading); font-weight: 600; color: var(--tp); }
-  .fhead .file { font: 11px var(--mono); color: var(--tm); word-break: break-all; }
-  .fhead .count { flex: none; padding: 5px 12px; border-radius: 40px; font: 11.5px var(--mono);
-                  background: var(--surface); border: 1px solid var(--border); }
+  /* ===== Sidebar ===== */
+  /* The sidebar's wrapper stays put and carries the resize handle; the sidebar inside it scrolls. */
+  .side-wrap { position: sticky; top: 24px; }
+  aside.side { max-height: calc(100vh - 48px); overflow-y: auto; overscroll-behavior: contain;
+               scrollbar-width: thin; scrollbar-color: transparent transparent; scroll-behavior: smooth;
+               display: flex; flex-direction: column; gap: 4px; padding: 22px 12px 16px;
+               border: 1px solid var(--at-glass-edge); border-radius: var(--at-radius-panel);
+               background: linear-gradient(160deg, var(--at-glass-top), var(--at-glass-bottom));
+               -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
+               box-shadow: inset 0 1px 0 var(--at-glass-highlight), 0 20px 50px -12px var(--at-glass-shadow), 0 2px 6px rgb(60 48 36 / 6%); }
+  /* A minimal scrollbar, as deskcheck's: thin, no track, a faint thumb, and that only while the pointer or the keyboard
+     is in the sidebar. */
+  aside.side:hover, aside.side:focus-within { scrollbar-color: color-mix(in srgb, var(--at-ink) 22%, transparent) transparent; }
+  /* Drag (or focus and use the arrow keys) to resize the sidebar; double-click resets. */
+  #side-resize { position: absolute; top: 28px; bottom: 28px; right: -12px; width: 12px; z-index: 2;
+                 cursor: col-resize; display: flex; align-items: center; justify-content: center; outline: none; touch-action: none; }
+  #side-resize::after { content: ""; width: 4px; height: 44px; border-radius: 2px; background: var(--at-line-strong);
+                        opacity: 0; transition: opacity .15s, background-color .15s; }
+  .side-wrap:hover #side-resize::after, #side-resize:focus-visible::after { opacity: 1; }
+  #side-resize:hover::after, #side-resize.dragging::after, #side-resize:focus-visible::after { opacity: 1; background: var(--at-accent); }
+  body.resizing { cursor: col-resize; user-select: none; }
+  body.resizing main { pointer-events: none; }
+  .headline { display: flex; flex-direction: column; gap: 12px; padding: 0 10px 18px; }
+  .headline .top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  /* The ••• menu, as deskcheck's: appearance (light, dark, auto). */
+  #side-more { width: 24px; height: 24px; flex: none; margin: -4px -4px -4px 0; border: none; border-radius: 7px; padding: 0;
+               background: none; color: var(--at-muted); cursor: pointer; display: grid; place-items: center; }
+  #side-more .i { width: 14px; height: 14px; }
+  #side-more:hover { background: var(--at-more-hover); color: var(--at-ink); }
+  #side-more.on { background: var(--at-more-active); box-shadow: inset 0 0 0 1px var(--at-line); color: var(--at-ink); }
+  .menu { position: fixed; z-index: 40; min-width: 200px; padding: 5px; display: none; border-radius: var(--at-radius-card);
+          border: 1px solid var(--at-glass-edge);
+          background: linear-gradient(160deg, color-mix(in srgb, var(--at-card) 92%, transparent), color-mix(in srgb, var(--at-card) 82%, transparent));
+          -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
+          box-shadow: inset 0 1px 0 var(--at-glass-highlight), 0 20px 50px -12px var(--at-glass-shadow), 0 2px 6px rgb(60 48 36 / 6%); }
+  .menu.open { display: block; }
+  .menu .label { display: block; padding: 6px 10px; }
+  .theme-seg { display: flex; gap: 2px; margin: 2px 4px 4px; padding: 2px; border-radius: var(--at-radius-pill); background: var(--at-more-hover); }
+  .theme-seg button { all: unset; box-sizing: border-box; flex: 1; text-align: center; padding: 5px 10px; border-radius: var(--at-radius-pill);
+                      font: 500 12px/16px var(--sans); color: var(--at-muted); cursor: pointer; }
+  .theme-seg button:hover { color: var(--at-ink); }
+  .theme-seg button:focus-visible { outline: 2px solid var(--at-accent); outline-offset: 1px; }
+  .theme-seg button.on { background: var(--at-card); color: var(--at-ink); box-shadow: 0 1px 2px rgb(60 48 36 / 12%); }
+  /* The run as one bar: a segment per verdict, as wide as its share. */
+  /* The run as one bar, a segment per verdict as wide as its share, its count inside it. A segment never gets
+     narrower than its count needs, so a single failure among hundreds still shows its 1. The word is in a tooltip
+     and for screen readers. */
+  .runbar { display: flex; gap: 2px; height: 24px; margin: 0; overflow: hidden; border-radius: var(--at-radius-pill);
+            background: var(--at-track); }
+  .runbar > span { display: flex; align-items: center; justify-content: center; min-width: max-content; padding: 0 11px;
+                   background: var(--v); color: var(--at-card); font: 600 12px/1 var(--mono); font-variant-numeric: tabular-nums;
+                   cursor: help; }
+
+  /* A group in the sidebar: a label with its count, then its rows. */
+  .groups { display: flex; flex-direction: column; gap: 18px; padding: 16px 0 14px; border-top: 1px solid var(--at-line); }
+  .ghead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 0 10px 6px; text-decoration: none; }
+  .ghead .n { font: 12px/16px var(--mono); color: var(--v, var(--at-faint)); font-variant-numeric: tabular-nums; }
+  a.ghead:hover .label { color: var(--at-ink); }
+  .group { display: flex; flex-direction: column; gap: 2px; }
+
+  /* Needs attention: one row per thing that needs a person, linking to its scenario. */
+  section.attention ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+  section.attention li > a, section.attention li > div { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 10px;
+        padding: 8px 10px; border-radius: var(--at-radius-row); text-decoration: none; color: var(--at-ink);
+        font: 600 14px/19px var(--sans); transition: background-color .12s; }
+  section.attention li > a:hover { background: var(--at-row-hover); }
+  section.attention .i { width: 13px; height: 13px; margin-top: 3px; color: var(--v); }
+  section.attention .why { display: block; margin-top: 2px; font: 400 12.5px/17px var(--sans); color: var(--at-muted); }
+  section.attention ul ul { margin: 4px 0 0; gap: 0; font: 400 12px/17px var(--mono); color: var(--at-muted); }
+
+  nav.fnav { display: flex; flex-direction: column; gap: 18px; }
+  /* The scenario list: a link per scenario, its verdict as a dot, the one being read marked. */
+  nav.fnav a.sc { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: var(--at-radius-file);
+                  font: 400 13.5px/18px var(--sans); color: var(--at-muted); text-decoration: none; transition: background-color .12s; }
+  nav.fnav a.sc.loud { font-weight: 500; color: var(--at-text); }
+  nav.fnav a.sc .dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--v); }
+  nav.fnav a.sc .name { flex: 1; min-width: 0; }
+  nav.fnav a.sc .i { width: 11px; height: 11px; color: var(--at-flaky); }
+  nav.fnav a.sc:hover { background: var(--at-accent-hover); }
+  nav.fnav a.sc[aria-current="true"] { background: var(--at-accent-current); color: var(--at-ink); font-weight: 600; }
+
+
+  /* ===== Reading column ===== */
+  main { display: flex; flex-direction: column; gap: 56px; padding-top: 22px; container-type: inline-size; }
+  section.feature { display: flex; flex-direction: column; gap: 22px; }
+  section.feature, .card, section.findings, .focus { scroll-margin-top: 24px; }
+  .fhead { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 0 4px; }
+  .fhead h2 { margin: 0 0 8px; font: 600 var(--at-text-title)/var(--at-leading-title) var(--sans); letter-spacing: var(--at-tracking-title);
+              color: var(--at-ink); }
+  .fhead .file { font: var(--at-text-path)/18px var(--mono); color: var(--at-faint); word-break: break-all; }
+  .fhead .file b { font-weight: 500; color: var(--at-text); }
+  .fhead .count { flex: none; font: 13px/18px var(--mono); color: var(--v); }
   /* Setup a scenario ran against: reference, so it stays folded until someone wants it. */
-  details.testdata { margin: 0 0 16px; }
-  details.testdata > summary { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; font-size: 12px;
-        color: var(--ts); list-style: none; }
+  details.testdata { margin: -14px 4px 0; }
+  details.testdata > summary { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; list-style: none;
+        font: 12px/16px var(--mono); color: var(--at-muted); }
   details.testdata > summary::-webkit-details-marker { display: none; }
-  details.testdata > summary .chev { width: var(--i-sm); height: var(--i-sm); color: var(--tm); transition: transform 0.12s; }
+  details.testdata > summary:hover { color: var(--at-ink); }
+  details.testdata > summary .chev { width: 6px; height: 10px; color: var(--at-faint); transition: transform 0.12s; }
   details.testdata[open] > summary .chev { transform: rotate(90deg); }
-  details.testdata ul { margin: 10px 0 0; padding: 0 0 0 calc(var(--i-sm) + 7px); font: 11.5px/1.9 var(--mono); color: var(--tm); }
+  details.testdata ul { margin: 8px 0 0; padding: 0 0 0 13px; font: 12px/1.9 var(--mono); color: var(--at-muted); }
   details.testdata li { list-style: none; }
 
-  .i { width: 1em; height: 1em; fill: currentColor; flex: none; }
-
-  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
-          padding: 20px; margin-bottom: 16px; }
-  .card.failed { border-color: color-mix(in srgb, var(--failed) 32%, var(--border)); }
-  .card.incomplete { border-color: color-mix(in srgb, var(--incomplete) 32%, var(--border)); }
-  .chead { display: flex; justify-content: space-between; align-items: center; gap: 16px;
-           flex-wrap: wrap; margin-bottom: 17px; }
+  /* A scenario: its head, then the evidence beside the steps. */
+  .card { display: flex; flex-direction: column; gap: 18px; padding: 22px; border-radius: var(--at-radius-card);
+          background: var(--at-card); border: 1px solid var(--at-line); box-shadow: var(--card-shadow); }
+  .card.failed { border-color: color-mix(in srgb, var(--at-fail) 35%, transparent); }
+  .card.incomplete { border-color: color-mix(in srgb, var(--at-warn) 35%, transparent); }
+  article.card:target { outline: 2px solid color-mix(in srgb, var(--at-accent) 45%, transparent); outline-offset: 3px; }
   /* A scenario the runner never reached has nothing to show: one row says so, with no empty frames. */
-  .card.empty { padding: 14px 20px; }
-  .card.empty .chead { margin: 0; }
-  .card.empty .stopped { font: 11.5px var(--mono); color: var(--incomplete); }
+  .card.empty { padding-block: 16px; }
+  .card.empty .stopped { font: 12px/16px var(--mono); color: var(--at-warn); }
+  .card > .why-lines { display: flex; flex-direction: column; gap: 2px; margin-top: -14px; }
+  .chead { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
   .chead .left { display: flex; align-items: center; gap: 9px; min-width: 0; }
-  .chead h3 { margin: 0; font-size: var(--heading); font-weight: 600; }
-  .chead .verdict-icon { width: var(--i-lg); height: var(--i-lg); color: var(--v); }
-  .badge { padding: 4px 9px; border-radius: 5px; font: 10.5px var(--mono); white-space: nowrap; }
-  .badge.runner.jev { background: color-mix(in srgb, var(--jev) 16%, transparent); color: var(--jev); }
-  .badge.runner.claude { background: color-mix(in srgb, var(--claude) 16%, transparent); color: var(--claude); }
-  .badge.runner { background: var(--surface2); color: var(--ts); }
-  .badge.flaky { background: color-mix(in srgb, var(--flaky) 16%, transparent); color: var(--flaky); }
-  /* Impact reads like a priority: two chevrons up for critical, one for serious, level for moderate, down for minor.
-     The icon carries it as much as the color does. */
-  .badge.impact { display: inline-flex; align-items: center; gap: 5px;
-                  background: color-mix(in srgb, var(--imp) 16%, transparent); color: var(--imp); }
-  .badge.impact .i { width: var(--i-sm); height: var(--i-sm); }
-  .badge.source { background: var(--surface2); color: var(--ts); }
-  .dur { font: 11.5px var(--mono); color: var(--tm); }
+  .chead .badges { display: flex; align-items: center; gap: 6px; flex: none; }
+  .chead h3 { margin: 0; font: 600 16px/22px var(--sans); letter-spacing: -0.005em; color: var(--at-ink); }
+  .chead .verdict-icon { width: 17px; height: 17px; color: var(--v); }
+  /* How the scenario ran, in the head's quiet voice: time and attempts. */
+  .chead .run { padding-left: 4px; font: var(--at-text-mono)/var(--at-leading-mono) var(--mono); color: var(--at-faint); white-space: nowrap; }
+  .chead .run abbr { text-decoration: underline dotted; cursor: help; }
+  .flaky-why, .resp-why { padding-left: 26px; font: 12px/18px var(--mono); }
+  .flaky-why { color: var(--at-flaky); }
+  .resp-why { color: var(--at-fail); }
 
+  /* A tag: runner, verdict, flaky, impact, source. Tinted by its color. */
+  .badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border-radius: var(--at-radius-pill);
+           font: var(--at-text-label)/var(--at-leading-mono) var(--mono); letter-spacing: var(--at-tracking-tag); text-transform: uppercase;
+           white-space: nowrap; color: var(--at-muted); background: var(--at-line-soft); }
+  .badge.verdict, .badge.impact { color: var(--v); background: color-mix(in srgb, var(--v) 10%, transparent); }
+  .badge.flaky { color: var(--at-note-strong); background: var(--at-note-tint); }
+  .badge.impact .i { width: 10px; height: 10px; }
 
-
-  .failure { display: flex; gap: 11px; margin-top: 17px; padding: 14px 15px; border-radius: 8px;
-             background: color-mix(in srgb, var(--failed) 10%, var(--surface)); font: 11px/1.6 var(--mono); color: var(--failed-ink); }
-  .failure.warn { background: color-mix(in srgb, var(--incomplete) 10%, var(--surface)); color: var(--incomplete-ink); }
-  .failure.flaky { background: color-mix(in srgb, var(--flaky) 10%, var(--surface)); color: var(--flaky-ink); }
-  .failure .attempts { margin-top: 6px; opacity: 0.82; }
-  .failure b { display: block; font-weight: 600; }
-  .failure div > span { display: block; opacity: 0.82; }
-  .failure > .i { width: var(--i-md); height: var(--i-md); margin-top: 0.2em; }
-  footer .i { width: var(--i-sm); height: var(--i-sm); vertical-align: -2px; margin-right: 5px; }
+  /* Why the scenario isn't a pass, under the card. */
+  .failure { display: flex; gap: 11px; padding: 13px 16px 13px 14px; border-radius: var(--at-radius-row);
+             font: 12px/18px var(--mono); color: var(--at-text);
+             background: color-mix(in srgb, var(--at-fail) 8%, transparent); --tone: var(--at-fail); }
+  .failure.warn { background: var(--at-drift-tint); --tone: var(--at-warn); }
+  .failure.flaky { background: var(--at-note-tint); --tone: var(--at-flaky); }
+  .failure b { display: block; margin-bottom: 3px; font-weight: 600; color: var(--tone); }
+  .failure div > span { display: block; }
+  .failure > .i { width: 14px; height: 14px; margin-top: 2px; color: var(--tone); }
 
   /* Video: the clip beside its steps, the step on screen highlighted. Two actors share one spot, one shown at a time. */
-  .watch { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); gap: 20px; align-items: start; }
+  /* Two rows: the button groups, then the media. The media column spans both (a subgrid, so its bar and panels sit
+     on those rows) and the steps take the second, so they start level with the media however many rows the bar
+     wraps to. */
+  .watch { display: grid; grid-template-columns: minmax(0, 3fr) minmax(260px, 2fr); grid-template-rows: auto 1fr;
+           column-gap: 24px; align-items: start; }
+  .watch > .media { grid-column: 1; grid-row: 1 / span 2; grid-template-rows: subgrid; }
+  .watch > ol.steps { grid-column: 2; grid-row: 2; }
+  .watch.bare { grid-template-columns: 1fr; }
+  .watch.bare > ol.steps { grid-column: 1; }
+  .watch.bare > .bar { margin-bottom: 0; }
   .clips { display: flex; flex-direction: column; gap: 12px; }
   figure.clip { margin: 0; }
-  figure.clip video { width: 100%; aspect-ratio: 16 / 9; display: block; background: #000; border-radius: 7px;
-                      border: 1px solid var(--border); }
-  figure.clip figcaption { display: block; margin-top: 7px; font: 11px var(--mono); color: var(--ts); }
-  figure.clip .cut { color: var(--incomplete); }
+  .frame { position: relative; overflow: hidden; border-radius: var(--at-radius-row); background: #1C1A18;
+           box-shadow: 0 0 0 1px var(--at-line), 0 8px 24px -12px rgb(60 48 36 / 10%); }
+  .frame video { width: 100%; aspect-ratio: 16 / 9; display: block; background: #1C1A18; }
+  /* Paused, a big play button in the middle; a scrubber along the bottom with one segment per step, the step on
+     screen and those before it filled in, the failed one in red. Both step aside for the browser's own controls,
+     which show while the pointer or keyboard is on the clip. */
+  .big-play { position: absolute; pointer-events: none; left: 50%; top: 50%; translate: -50% -50%; display: grid; place-items: center;
+              width: 52px; height: 52px; border-radius: 50%; background: rgb(35 33 30 / 80%); color: #fff; cursor: pointer;
+              box-shadow: 0 6px 18px rgb(0 0 0 / 18%); transition: opacity .15s, transform .15s; }
+  .big-play .i { width: 16px; height: 18px; margin-left: 3px; }
+  .scrub { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; gap: 3px; height: 6px; transition: opacity .15s; }
+  .scrub button { all: unset; flex: 1; height: 100%; border-radius: 3px; background: rgb(35 33 30 / 25%); cursor: pointer;
+                  box-shadow: 0 0 0 1px rgb(255 255 255 / 35%); }
+  .scrub button.done, .scrub button.on { background: var(--at-accent); }
+  .scrub button.failed { background: var(--at-fail); }
+  .scrub button:hover { filter: brightness(1.15); }
+  figure.clip.playing .big-play, .frame:hover .big-play, .frame:hover .scrub, .frame:has(video:focus-visible) .scrub,
+  .frame:has(video:focus-visible) .big-play { opacity: 0; pointer-events: none; }
+  figure.clip figcaption { display: block; margin-top: 8px; font: 11.5px/16px var(--mono); color: var(--at-muted); }
+  figure.clip .cut { color: var(--at-warn); }
   /* Without video, the step's screenshot takes the clip's place; the full-size one is a click away. */
   figure.shot { margin: 0; }
   figure.shot img { width: 100%; aspect-ratio: 16 / 9; display: block; object-fit: contain; object-position: top center;
-                    background: var(--surface2); border-radius: 7px; border: 1px solid var(--border); cursor: zoom-in; }
-  figure.shot .none { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; border-radius: 7px;
-                      border: 1px dashed var(--border); font: 11.5px var(--mono); color: var(--tm); }
-  .watch.bare { grid-template-columns: 1fr; }
-  .watch.bare > .bar { margin-bottom: 0; }
-  /* Video and screenshots of the same run sit behind tabs over one step list: a step picked under either tab is
-     the step the other one shows. */
+                    background: var(--at-hunk-head); border-radius: var(--at-radius-row); cursor: zoom-in;
+                    box-shadow: 0 0 0 1px var(--at-line), 0 8px 24px -12px rgb(60 48 36 / 10%); }
   /* One control per dimension, side by side over the media: the medium (Video | Screenshots), then whose view or
      which width. Each only appears when there is more than one of it. */
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
-  .tabs, .views { display: inline-flex; gap: 2px; padding: 3px; border-radius: 8px;
-                  background: var(--surface2); border: 1px solid var(--border); }
-  .tabs button, .views button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
-                                padding: 5px 12px; border-radius: 6px; font-size: 12px; line-height: 18px; color: var(--ts); }
-  /* Same 18px line box as the tabs beside them, so the two groups come out the same height. */
-  .views button { font: 11.5px/18px var(--mono); padding: 5px 10px; }
-  .views button .i { width: var(--i-sm); height: var(--i-sm); color: var(--v); }
-  .tabs button:hover, .views button:hover { color: var(--tp); }
-  .tabs button[aria-selected="true"], .views button[aria-pressed="true"] { background: var(--sel); color: var(--tp); }
-  .tabs button:focus-visible, .views button:focus-visible { outline: 2px solid var(--ts); outline-offset: 1px; }
+  .tabs, .views { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: var(--at-radius-pill);
+                  background: var(--at-line-soft); box-shadow: inset 0 0 0 1px var(--at-line); }
+  .tabs button, .views button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; height: 24px;
+                                padding: 0 12px; border-radius: var(--at-radius-pill); font: 500 12.5px/16px var(--sans);
+                                color: var(--at-muted); transition: color .12s, background-color .12s; }
+  .views button { padding: 0 10px; font: 500 12px/16px var(--mono); }
+  .views button .i { width: 11px; height: 11px; color: var(--v); }
+  .tabs button:hover, .views button:hover { color: var(--at-ink); }
+  /* A tab this run has nothing for: kept in place so the group doesn't jump, but faded and inert. */
+  .tabs button:disabled { color: var(--at-faint); opacity: 0.6; cursor: default; }
+  .tabs button[aria-selected="true"], .views button[aria-pressed="true"] { background: var(--at-card); color: var(--at-ink);
+        box-shadow: 0 1px 2px rgb(60 48 36 / 8%), 0 0 0 1px var(--at-line); }
+  .tabs button[aria-selected="true"] { font-weight: 600; }
+  .tabs button:focus-visible, .views button:focus-visible { outline: 2px solid var(--at-accent); outline-offset: 1px; }
   .views[hidden], figure.clip[hidden] { display: none; }
   /* A narrow replay is shown at its real proportions, a tall phone-shaped frame, not stretched to fill. */
   /* A fixed height, not a max: before its metadata loads a video's width is the browser default, and a max-height
      box would grow when the clip arrives, moving everything below it. */
-  .watch.sized figure.clip video, .watch.sized figure.shot img { width: auto; max-width: 100%; height: 520px;
+  .watch.sized figure.clip video, .watch.sized figure.shot img { width: auto; max-width: 100%; height: 440px;
         aspect-ratio: var(--ar); margin: 0 auto; object-fit: contain; }
+  .watch.sized .frame { width: fit-content; max-width: 100%; margin: 0 auto; }
   .watch.sized .clips { align-items: center; }
   /* No layout shift: the views of a card (functional, each width) and the panels of a watch (video, screenshots)
      share one grid cell, so the card is as tall as its tallest view whichever one shows. The ones not showing
      keep their space and are only invisible. */
   .stack { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .stack > .view { grid-area: 1 / 1; }
-  .stack > .view[hidden] { display: block !important; visibility: hidden; }
+  .stack > .view { grid-area: 1 / 1; display: flex; flex-direction: column; gap: 18px; }
+  .stack > .view[hidden] { display: flex !important; visibility: hidden; }
   .media { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
+  .media > .bar { grid-row: 1; grid-column: 1; }
   .media > [data-panel] { grid-row: 2; grid-column: 1; }
   .media > .clips[hidden] { display: flex !important; visibility: hidden; }
   .media > figure.shot[hidden] { display: block !important; visibility: hidden; }
@@ -208,149 +284,161 @@
   .clips.by-actor { display: grid; }
   .clips.by-actor > figure.clip { grid-area: 1 / 1; }
   .clips.by-actor > figure.clip[hidden] { display: block !important; visibility: hidden; }
-  .view .why-width { margin: 14px 0 0; font: 11.5px/1.6 var(--mono); color: var(--failed-ink); }
-  .view .stopped-view { font: 11.5px var(--mono); color: var(--incomplete); }
-  .resp-why { margin: -8px 0 14px 26px; font: 11.5px/1.6 var(--mono); color: var(--failed-ink); }
+  .view .why-width { font: 12px/18px var(--mono); color: var(--at-fail); }
+  .view .stopped-view { font: 12px/18px var(--mono); color: var(--at-warn); }
   [data-panel][hidden] { display: none; }
+
+  /* The steps, as the spec reads: keyword in its own column, quoted values in bold. */
   ol.steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-  ol.steps .group { margin: 10px 0 4px; font: 10.5px var(--mono); color: var(--tm); text-transform: uppercase;
+  ol.steps .group { margin: 12px 0 4px 10px; font: 10.5px/14px var(--mono); color: var(--at-faint); text-transform: uppercase;
                     letter-spacing: 0.06em; }
   ol.steps .group:first-child { margin-top: 0; }
-  /* A step is a row of two buttons: the status mark, which turns into a play button on hover, and the step
-     text. Hovering a row changes no background, so the only tint in the list is the step on screen. */
-  ol.steps li[data-i] { display: grid; grid-template-columns: 28px 1fr; align-items: stretch; border-radius: 6px;
-                        color: var(--ts); transition: background-color .15s, color .15s; }
-  ol.steps button { all: unset; box-sizing: border-box; cursor: pointer; border-radius: 6px; }
-  ol.steps button:focus-visible { outline: 2px solid var(--ts); outline-offset: -2px; }
+  /* A step is a row of two buttons: the status mark, which turns into a play button on hover, and the step text. */
+  ol.steps li[data-i] { display: grid; grid-template-columns: 28px 1fr; align-items: stretch; border-radius: var(--at-radius-file);
+                        color: var(--at-text); transition: background-color .15s, color .15s; }
+  ol.steps li[data-i]:hover { background: var(--at-more-hover); }
+  ol.steps button { all: unset; box-sizing: border-box; cursor: pointer; border-radius: var(--at-radius-file); }
+  ol.steps button:focus-visible { outline: 2px solid var(--at-accent); outline-offset: -2px; }
   ol.steps button:disabled { cursor: default; }
-  ol.steps .go { display: grid; grid-template-columns: 3.4em 1fr; gap: 8px; align-items: baseline;
-                 padding: 6px 10px 6px 0; font-size: 13px; }
+  ol.steps .go { display: grid; grid-template-columns: 40px 1fr; gap: 8px; align-items: baseline;
+                 padding: 6px 10px 6px 0; font: 13.5px/20px var(--sans); }
   /* Level with the step's first line, so a step that wraps keeps its mark at the top. */
-  ol.steps .mark { display: grid; justify-items: center; align-content: start; padding-top: 9px; color: var(--v); font-size: var(--i-sm); }
-  ol.steps .mark .play { display: none; color: var(--ts); }
-  /* The play mark is its own target, so it answers the pointer on its own: a disc behind it and a brighter icon. */
-  ol.steps .mark:enabled:hover { background: radial-gradient(circle, color-mix(in srgb, var(--tp) 16%, transparent) 11px, transparent 11.5px); }
-  ol.steps .mark:enabled:hover .play { color: var(--tp); }
+  ol.steps .mark { display: grid; justify-items: center; align-content: start; padding-top: 10px; color: var(--v); font-size: 11px; }
+  ol.steps li.passed { --v: var(--at-pass); }
+  ol.steps .mark .play { display: none; color: var(--at-muted); }
+  /* The play mark is its own target, so it answers the pointer on its own: a disc behind it, centered on the icon
+     (not the row, which can wrap to several lines), and a darker icon. */
+  ol.steps .mark:enabled:hover { background: radial-gradient(circle at 50% 15.5px, color-mix(in srgb, var(--at-ink) 12%, transparent) 11px, transparent 11.5px); }
+  ol.steps .mark:enabled:hover .play { color: var(--at-ink); }
   ol.steps li:hover .mark:enabled .tick, ol.steps .mark:focus-visible .tick { display: none; }
   ol.steps li:hover .mark:enabled .play, ol.steps .mark:focus-visible .play { display: block; }
-  ol.steps li.not_recorded { opacity: 0.45; }
-  ol.steps .kw { font-weight: 600; text-align: right; }
-  ol.steps q { quotes: none; font-weight: 600; color: var(--tp); }
-  ol.steps .drift { display: block; font: 10.5px var(--mono); color: var(--incomplete); }
+  ol.steps li.not_recorded { opacity: 0.5; }
+  ol.steps .kw { font-weight: 600; text-align: right; color: var(--at-ink); }
+  ol.steps q { quotes: none; font-weight: 600; color: var(--at-ink); }
+  ol.steps .drift { display: block; font: 11.5px/18px var(--mono); color: var(--at-warn); }
   /* Why a step failed sits under the step itself, where the eye already is. */
-  ol.steps .why { grid-column: 2; margin: -2px 10px 8px calc(3.4em * 13 / 11.5 + 8px); font: 11.5px/1.6 var(--mono);
-                  color: var(--failed-ink); }
-  /* Well above the hover tint, so the step on screen reads at a glance. */
-  ol.steps li.now { background: var(--sel); color: var(--tp); }
-  ol.steps li.failed { color: var(--failed-ink); }
-  ol.steps li.failed.now { background: color-mix(in srgb, var(--failed) 22%, var(--surface)); }
-  /* How the scenario ran, in the header's quiet voice: runner, time, attempts. */
-  .chead .run { font: 11.5px var(--mono); color: var(--tm); white-space: nowrap; }
-  .chead .run abbr { text-decoration: underline dotted; cursor: help; }
-  .chead .run .time { display: inline-flex; align-items: center; gap: 5px; }
-  .chead .run .time .i { width: var(--i-sm); height: var(--i-sm); }
-  .flaky-why { margin: -8px 0 14px 26px; font: 11.5px/1.6 var(--mono); color: var(--flaky); }
-  @media (prefers-reduced-motion: reduce) { ol.steps li[data-i] { transition: none; } }
+  ol.steps .why { grid-column: 2; margin: -2px 12px 8px 48px; font: 12px/18px var(--mono); color: var(--at-fail); }
+  ol.steps li.now { background: var(--at-accent-current); }
+  ol.steps li.failed, ol.steps li.failed .kw, ol.steps li.failed q { color: var(--at-fail); }
+  ol.steps li.failed.now { background: color-mix(in srgb, var(--at-fail) 10%, transparent); }
+  @media (prefers-reduced-motion: reduce) { ol.steps li[data-i], .big-play, .scrub { transition: none; } }
 
-  /* A card, not a bare image: without a surface and padding the caption lands on the backdrop
-     over the dimmed report behind it. Reserve room for it so it can never overflow the box. */
-  dialog { border: 1px solid var(--border); padding: 18px; background: var(--surface);
-           border-radius: 14px; color: var(--tp); overflow: auto;
-           max-width: min(94vw, 1500px); max-height: 92vh; }
+  /* ===== Focus findings ===== */
+  /* After the scenarios: the functional verdict is what the run is about, and these are what it noticed along the way. */
+  section.findings { display: flex; flex-direction: column; gap: 22px; }
+  section.findings > h2 { margin: 0; padding: 0 4px; font: 600 var(--at-text-title)/var(--at-leading-title) var(--sans);
+                          letter-spacing: var(--at-tracking-title); color: var(--at-ink); }
+  section.findings > p { margin: -8px 0 0; padding: 0 4px; max-width: 680px; font: var(--at-text-summary)/var(--at-leading-summary) var(--sans); color: var(--at-text); }
+  .focus { display: flex; flex-direction: column; gap: 10px; }
+  .focus h3 { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 0 0 2px; padding-left: 4px;
+              font: 500 12px/16px var(--sans); letter-spacing: var(--at-tracking-label); text-transform: uppercase; color: var(--at-muted); }
+  .focus h3 .counts { font: 12px/16px var(--mono); letter-spacing: 0; color: var(--at-faint); text-transform: none; }
+  .finding { display: flex; gap: 20px; padding: 18px 18px 18px 20px; border-radius: var(--at-radius-card);
+             background: var(--at-card); border: 1px solid var(--at-line);
+             box-shadow: inset 3px 0 0 var(--imp), 0 1px 2px rgb(60 48 36 / 5%); }
+  .finding .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .finding .top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .finding .top code { padding-left: 4px; font: 12px/18px var(--mono); color: var(--at-muted); }
+  .finding .badge.impact { --v: var(--imp); }
+  .finding .summary { margin: 0; font: 500 15px/21px var(--sans); color: var(--at-ink); }
+  .finding .where, .finding .detail { font: 12px/18px var(--mono); color: var(--at-faint); word-break: break-word; }
+  .finding .detail { color: var(--at-text); white-space: pre-wrap; }
+  .finding ul { margin: 0; padding: 0; list-style: none; font: 12px/18px var(--mono); color: var(--at-muted); }
+  .finding ul a { color: var(--at-accent); text-decoration: none; }
+  .finding ul a:hover { text-decoration: underline; text-underline-offset: 2px; }
+  .finding .dur { color: var(--at-faint); }
+  .finding img { width: 168px; height: 105px; object-fit: cover; object-position: top center; flex: none;
+                 border-radius: var(--at-radius-file); border: 1px solid var(--at-line-strong); background: var(--at-hunk-head); cursor: zoom-in; }
+
+  /* ===== Lightbox ===== */
+  /* A card, not a bare image: without a surface and padding the caption lands on the backdrop over the dimmed report
+     behind it. */
+  dialog { border: 1px solid var(--at-line); padding: 18px; background: var(--at-card); border-radius: var(--at-radius-card);
+           color: var(--at-ink); overflow: auto; max-width: min(94vw, 1500px); max-height: 92vh;
+           box-shadow: 0 30px 80px -20px rgb(0 0 0 / 45%); }
   dialog:focus { outline: none; }
-  dialog::backdrop { background: rgba(2, 5, 10, 0.88); }
+  dialog::backdrop { background: rgb(35 33 30 / 55%); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
   /* Centered when narrower than the dialog (a 320px replay); a wider one at 1:1 starts at the left and scrolls. */
-  dialog img { display: block; margin: 0 auto; max-width: 100%; max-height: 74vh; border-radius: 8px;
-               background: var(--surface2); cursor: zoom-in; }
-  /* Fit-to-window would show a 1280px screenshot at ~87%, which is no use for checking pixels.
-     Clicking swaps to 1:1 and the dialog scrolls. */
+  dialog img { display: block; margin: 0 auto; max-width: 100%; max-height: 74vh; border-radius: var(--at-radius-file);
+               background: var(--at-hunk-head); cursor: zoom-in; }
+  /* Fit-to-window would show a 1280px screenshot at ~87%, which is no use for checking pixels. Clicking swaps to 1:1
+     and the dialog scrolls. */
   dialog.actual img { max-width: none; max-height: none; cursor: zoom-out; }
-  dialog p { margin: 16px 2px 2px; font: 12px/1.6 var(--mono); color: var(--ts);
-             position: sticky; left: 2px; }
-  dialog p .hint { color: var(--tm); }
-  /* Steps through the frames of one scenario (or the findings), so a run can be read at full size
-     without closing the lightbox between frames. ←/→ do the same. */
-  dialog nav { display: flex; align-items: center; gap: 10px; margin: 0 2px 12px;
-               position: sticky; left: 2px; font: 12px var(--mono); color: var(--tm); }
+  dialog p { margin: 16px 2px 2px; font: 12px/1.6 var(--mono); color: var(--at-text); position: sticky; left: 2px; }
+  dialog p .hint { color: var(--at-faint); }
+  /* Steps through the frames of one scenario (or the findings), so a run can be read at full size without closing
+     the lightbox between frames. ←/→ do the same. */
+  dialog nav { display: flex; align-items: center; gap: 10px; margin: 0 2px 12px; position: sticky; left: 2px;
+               font: 12px var(--mono); color: var(--at-faint); }
   dialog nav[hidden] { display: none; }
-  dialog nav button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
-                      border: 1px solid var(--border); border-radius: 7px; background: var(--surface2);
-                      color: var(--tp); cursor: pointer; }
+  dialog nav button { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0;
+                      border-radius: var(--at-radius-pill); background: var(--at-line-soft); box-shadow: inset 0 0 0 1px var(--at-line);
+                      color: var(--at-ink); cursor: pointer; }
+  dialog nav button:hover:enabled { background: var(--at-more-active); }
   dialog nav button:disabled { opacity: 0.35; cursor: default; }
-  dialog nav button .i { width: var(--i-sm); height: var(--i-sm); }
+  dialog nav button .i { width: 10px; height: 10px; }
   dialog nav .prev .i { transform: scaleX(-1); }
-  footer { padding: 34px 36px 48px; font: 11.5px var(--mono); color: var(--tm); }
-  footer a { color: var(--ts); text-underline-offset: 2px; }
-  footer a:hover { color: var(--tp); }
 
-  /* Focus findings sit after the scenarios: the functional verdict is what the run is about, and these are
-     what it noticed along the way. */
-  section.findings { padding: 40px 36px 0; }
-  section.findings > h2 { margin: 0 0 6px; font-size: 19px; font-weight: 600; }
-  section.findings > p { margin: 0 0 22px; font-size: 12.5px; color: var(--ts); }
-  .focus { margin-bottom: 28px; }
-  .focus h3 { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 0 0 12px;
-              font-size: 15px; font-weight: 600; text-transform: capitalize; }
-  .focus h3 .counts { font: 11.5px var(--mono); color: var(--tm); text-transform: none; }
-  .finding { display: flex; gap: 16px; background: var(--surface); border: 1px solid var(--border);
-             border-radius: 9px; padding: 15px 17px; margin-bottom: 10px; }
-  .finding .body { flex: 1; min-width: 0; }
-  .finding .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 7px; }
-  .finding .top code { font: 11.5px var(--mono); color: var(--ts); }
-  .finding .summary { font-size: 13.5px; margin: 0 0 6px; }
-  .finding .where, .finding .detail { font: 11px/1.6 var(--mono); color: var(--tm); word-break: break-word; }
-  .finding .detail { color: var(--ts); white-space: pre-wrap; margin-top: 4px; }
-  .finding ul { margin: 8px 0 0; padding-left: 18px; font-size: 12px; color: var(--ts); line-height: 1.7; }
-  .finding ul a { color: var(--ts); }
-  .finding img { width: 170px; height: 106px; object-fit: cover; object-position: top center; flex: none;
-                 border-radius: 6px; border: 1px solid var(--border); background: var(--surface2); cursor: zoom-in; }
-  article.card:target { outline: 2px solid var(--ts); outline-offset: 3px; }
-
-  @media (max-width: 720px) {
-    header, section.attention, section.feature, section.findings { padding-left: 18px; padding-right: 18px; }
-    /* Too narrow for both on one row: the tally sits above the nav, on the right. */
-    header { flex-wrap: wrap; }
-    header .tally { order: -1; margin-left: auto; height: 38px; }
-    header nav.fnav { flex-basis: 100%; }
+  /* Narrow windows: the sidebar sits above the report and scrolls away with it. */
+  /* Up to a small laptop's width (the reading column under 940px), the video takes the card's width and the steps sit
+     under it. Measured on the reading column, so a wider sidebar brings it on sooner. */
+  @container (max-width: 940px) {
+    .watch { grid-template-columns: minmax(0, 1fr); }
+    .watch > ol.steps { grid-column: 1; grid-row: 3; margin-top: 16px; }
+  }
+  @media (max-width: 960px) {
+    .shell { grid-template-columns: minmax(0, 1fr); gap: 32px; padding: 16px; }
+    .side-wrap { position: static; }
+    aside.side { max-height: none; }
+    #side-resize { display: none; }
     .finding { flex-direction: column; }
     .finding img { width: 100%; height: auto; aspect-ratio: 16 / 10; }
-    .watch { grid-template-columns: 1fr; }
   }
 </style>
 </head>
 <body>
-<!-- Icons: Font Awesome Free 7.3.1 (CC BY 4.0) https://fontawesome.com/license/free
-     Paths inlined so the report stays a single file with no network requests. -->
+<!-- Icons: Font Awesome Pro 7.3.1, Classic Regular (far), as every tool in this repo uses. Paths inlined so the
+     report stays a single file with no network requests. See .font-awesome.md. -->
+<!--!Font Awesome Pro v7.3.1 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license (Commercial License) Copyright 2026 Fonticons, Inc.-->
 <svg hidden aria-hidden="true">
-  <symbol id="i-check" viewBox="0 0 448 512"><path d="M434.8 70.1c14.3 10.4 17.5 30.4 7.1 44.7l-256 352c-5.5 7.6-14 12.3-23.4 13.1s-18.5-2.7-25.1-9.3l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l101.5 101.5 234-321.7c10.4-14.3 30.4-17.5 44.7-7.1z"/></symbol>
-  <symbol id="i-xmark" viewBox="0 0 384 512"><path d="M55.1 73.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3L147.2 256 9.9 393.4c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192.5 301.3 329.9 438.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L237.8 256 375.1 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192.5 210.7 55.1 73.4z"/></symbol>
-  <symbol id="i-minus" viewBox="0 0 448 512"><path d="M0 256c0-17.7 14.3-32 32-32l384 0c17.7 0 32 14.3 32 32s-14.3 32-32 32L32 288c-17.7 0-32-14.3-32-32z"/></symbol>
-  <symbol id="i-circle-check" viewBox="0 0 512 512"><path d="M256 512a256 256 0 1 1 0-512 256 256 0 1 1 0 512zM374 145.7c-10.7-7.8-25.7-5.4-33.5 5.3L221.1 315.2 169 263.1c-9.4-9.4-24.6-9.4-33.9 0s-9.4 24.6 0 33.9l72 72c5 5 11.8 7.5 18.8 7s13.4-4.1 17.5-9.8L379.3 179.2c7.8-10.7 5.4-25.7-5.3-33.5z"/></symbol>
-  <symbol id="i-circle-xmark" viewBox="0 0 512 512"><path d="M256 512a256 256 0 1 0 0-512 256 256 0 1 0 0 512zM167 167c9.4-9.4 24.6-9.4 33.9 0l55 55 55-55c9.4-9.4 24.6-9.4 33.9 0s9.4 24.6 0 33.9l-55 55 55 55c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0l-55-55-55 55c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9l55-55-55-55c-9.4-9.4-9.4-24.6 0-33.9z"/></symbol>
-  <symbol id="i-circle-exclamation" viewBox="0 0 512 512"><path d="M256 512a256 256 0 1 1 0-512 256 256 0 1 1 0 512zm0-192a32 32 0 1 0 0 64 32 32 0 1 0 0-64zm0-192c-18.2 0-32.7 15.5-31.4 33.7l7.4 104c.9 12.6 11.4 22.3 23.9 22.3 12.6 0 23-9.7 23.9-22.3l7.4-104c1.3-18.2-13.1-33.7-31.4-33.7z"/></symbol>
-  <symbol id="i-triangle-exclamation" viewBox="0 0 512 512"><path d="M256 0c14.7 0 28.2 8.1 35.2 21l216 400c6.7 12.4 6.4 27.4-.8 39.5S486.1 480 472 480L40 480c-14.1 0-27.2-7.4-34.4-19.5s-7.5-27.1-.8-39.5l216-400c7-12.9 20.5-21 35.2-21zm0 352a32 32 0 1 0 0 64 32 32 0 1 0 0-64zm0-192c-18.2 0-32.7 15.5-31.4 33.7l7.4 104c.9 12.5 11.4 22.3 23.9 22.3 12.6 0 23-9.7 23.9-22.3l7.4-104c1.3-18.2-13.1-33.7-31.4-33.7z"/></symbol>
-  <symbol id="i-chevron-right" viewBox="0 0 320 512"><path d="M311.1 233.4c12.5 12.5 12.5 32.8 0 45.3l-192 192c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L243.2 256 73.9 86.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l192 192z"/></symbol>
-  <symbol id="i-camera" viewBox="0 0 512 512"><path d="M149.1 64.8L138.7 96 64 96C28.7 96 0 124.7 0 160L0 416c0 35.3 28.7 64 64 64l384 0c35.3 0 64-28.7 64-64l0-256c0-35.3-28.7-64-64-64l-74.7 0-10.4-31.2C356.4 45.2 338.1 32 317.4 32L194.6 32c-20.7 0-39 13.2-45.5 32.8zM256 192a96 96 0 1 1 0 192 96 96 0 1 1 0-192z"/></symbol>
-  <symbol id="i-mobile-screen" viewBox="0 0 384 512"><path d="M16 64C16 28.7 44.7 0 80 0L304 0c35.3 0 64 28.7 64 64l0 384c0 35.3-28.7 64-64 64L80 512c-35.3 0-64-28.7-64-64L16 64zM128 440c0 13.3 10.7 24 24 24l80 0c13.3 0 24-10.7 24-24s-10.7-24-24-24l-80 0c-13.3 0-24 10.7-24 24zM304 64l-224 0 0 304 224 0 0-304z"/></symbol>
-  <symbol id="i-to-top" viewBox="0 0 384 512"><path d="M214.6 9.4c-12.5-12.5-32.8-12.5-45.3 0l-128 128c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L160 109.3 160 352c0 17.7 14.3 32 32 32s32-14.3 32-32l0-242.7 73.4 73.4c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3l-128-128zM32 448c-17.7 0-32 14.3-32 32s14.3 32 32 32l320 0c17.7 0 32-14.3 32-32s-14.3-32-32-32L32 448z"/></symbol>
-  <symbol id="i-angles-up" viewBox="0 0 384 512"><path d="M214.6 41.4c-12.5-12.5-32.8-12.5-45.3 0l-160 160c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192 109.3 329.4 246.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3l-160-160zm160 352l-160-160c-12.5-12.5-32.8-12.5-45.3 0l-160 160c-12.5 12.5-12.5 32.8 0 45.3s32.8 12.5 45.3 0L192 301.3 329.4 438.6c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3z"/></symbol>
-  <symbol id="i-angle-up" viewBox="0 0 384 512"><path d="M169.4 137.4c12.5-12.5 32.8-12.5 45.3 0l160 160c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L192 205.3 54.6 342.6c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3l160-160z"/></symbol>
-  <symbol id="i-equals" viewBox="0 0 448 512"><path d="M32 128c-17.7 0-32 14.3-32 32s14.3 32 32 32l384 0c17.7 0 32-14.3 32-32s-14.3-32-32-32L32 128zm0 192c-17.7 0-32 14.3-32 32s14.3 32 32 32l384 0c17.7 0 32-14.3 32-32s-14.3-32-32-32L32 320z"/></symbol>
-  <symbol id="i-angle-down" viewBox="0 0 384 512"><path d="M169.4 374.6c12.5 12.5 32.8 12.5 45.3 0l160-160c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L192 306.7 54.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l160 160z"/></symbol>
-  <symbol id="i-clock" viewBox="0 0 512 512"><path d="M464 256a208 208 0 1 1 -416 0 208 208 0 1 1 416 0zM0 256a256 256 0 1 0 512 0 256 256 0 1 0 -512 0zM232 120l0 136c0 8 4 15.5 10.7 20l96 64c11 7.4 25.9 4.4 33.3-6.7s4.4-25.9-6.7-33.3L280 243.2 280 120c0-13.3-10.7-24-24-24s-24 10.7-24 24z"/></symbol>
-  <symbol id="i-play" viewBox="0 0 448 512"><path d="M91.2 36.9c-12.4-6.8-27.4-6.5-39.6 .7S32 57.9 32 72l0 368c0 14.1 7.5 27.2 19.6 34.4s27.2 7.5 39.6 .7l336-184c12.8-7 20.8-20.5 20.8-35.1s-8-28.1-20.8-35.1l-336-184z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 448 512"><path d="M438 68.5c10.8 7.7 13.2 22.7 5.5 33.5l-264 368c-4.1 5.7-10.5 9.4-17.5 9.9S148 478 143 473L7 337c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0L157 419 404.5 74c7.7-10.8 22.7-13.2 33.5-5.5z"/></symbol>
+  <symbol id="i-xmark" viewBox="0 0 384 512"><path d="M7.5 105c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l151 151 151-151c9.4-9.4 24.6-9.4 33.9 0s9.4 24.6 0 33.9l-151 151 151 151c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0l-151-151-151 151c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9l151-151-151-151z"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 448 512"><path d="M0 256c0-13.3 10.7-24 24-24l400 0c13.3 0 24 10.7 24 24s-10.7 24-24 24L24 280c-13.3 0-24-10.7-24-24z"/></symbol>
+  <symbol id="i-circle-check" viewBox="0 0 512 512"><path d="M256 512a256 256 0 1 1 0-512 256 256 0 1 1 0 512zm0-464a208 208 0 1 0 0 416 208 208 0 1 0 0-416zm70.7 121.9c7.8-10.7 22.8-13.1 33.5-5.3 10.7 7.8 13.1 22.8 5.3 33.5L243.4 366.1c-4.1 5.7-10.5 9.3-17.5 9.8-7 .5-13.9-2-18.8-6.9l-55.9-55.9c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l36 36 105.6-145.2z"/></symbol>
+  <symbol id="i-circle-xmark" viewBox="0 0 512 512"><path d="M256 48a208 208 0 1 1 0 416 208 208 0 1 1 0-416zm0 464a256 256 0 1 0 0-512 256 256 0 1 0 0 512zM167 167c-9.4 9.4-9.4 24.6 0 33.9l55 55-55 55c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l55-55 55 55c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-55-55 55-55c9.4-9.4 9.4-24.6 0-33.9s-24.6-9.4-33.9 0l-55 55-55-55c-9.4-9.4-24.6-9.4-33.9 0z"/></symbol>
+  <symbol id="i-circle-exclamation" viewBox="0 0 512 512"><path d="M256 512a256 256 0 1 1 0-512 256 256 0 1 1 0 512zm0-464a208 208 0 1 0 0 416 208 208 0 1 0 0-416zm0 336a32 32 0 1 1 0-64 32 32 0 1 1 0 64zm0-256c18.2 0 32.7 15.5 31.4 33.7l-7.4 104c-.9 12.6-11.4 22.3-23.9 22.3-12.6 0-23-9.7-23.9-22.3l-7.4-104C223.3 143.5 237.8 128 256 128z"/></symbol>
+  <symbol id="i-triangle-exclamation" viewBox="0 0 512 512"><path d="M256.5 0c14.7 0 28.2 8.1 35.2 21l216 400c6.7 12.4 6.4 27.4-.8 39.5S486.6 480 472.5 480l-432 0c-14.1 0-27.1-7.4-34.3-19.5s-7.5-27.1-.8-39.5l216-400c7-12.9 20.5-21 35.2-21zM53.9 432L459.1 432 256.5 56.8 53.9 432zm202.6-40a32 32 0 1 1 0-64 32 32 0 1 1 0 64zm0-208c18.6 0 33 16.1 31 34.6l-7.1 64.1C279 294.8 268.7 304 256.5 304s-22.5-9.2-23.8-21.3l-7.1-64.1c-2-18.5 12.4-34.6 31-34.6z"/></symbol>
+  <symbol id="i-chevron-right" viewBox="0 0 320 512"><path d="M313.5 239c9.4 9.4 9.4 24.6 0 33.9l-200 200c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9l183-183-183-183c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l200 200z"/></symbol>
+  <symbol id="i-mobile-screen" viewBox="0 0 384 512"><path d="M64 448c0 8.8 7.2 16 16 16l224 0c8.8 0 16-7.2 16-16l0-112-256 0 0 112zm0-160l256 0 0-224c0-8.8-7.2-16-16-16L80 48c-8.8 0-16 7.2-16 16l0 224zM16 64C16 28.7 44.7 0 80 0L304 0c35.3 0 64 28.7 64 64l0 384c0 35.3-28.7 64-64 64L80 512c-35.3 0-64-28.7-64-64L16 64zM152 376l80 0c13.3 0 24 10.7 24 24s-10.7 24-24 24l-80 0c-13.3 0-24-10.7-24-24s10.7-24 24-24z"/></symbol>
+  <symbol id="i-angles-up" viewBox="0 0 384 512"><path d="M209.5 47c-9.4-9.4-24.6-9.4-33.9 0L15.5 207c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l143-143 143 143c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9L209.5 47zm160 352l-160-160c-9.4-9.4-24.6-9.4-33.9 0L15.5 399c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l143-143 143 143c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9z"/></symbol>
+  <symbol id="i-angle-up" viewBox="0 0 384 512"><path d="M175.5 143c9.4-9.4 24.6-9.4 33.9 0l160 160c9.4 9.4 9.4 24.6 0 33.9s-24.6 9.4-33.9 0l-143-143-143 143c-9.4 9.4-24.6 9.4-33.9 0s-9.4-24.6 0-33.9l160-160z"/></symbol>
+  <symbol id="i-equals" viewBox="0 0 448 512"><path d="M24 128c-13.3 0-24 10.7-24 24s10.7 24 24 24l400 0c13.3 0 24-10.7 24-24s-10.7-24-24-24L24 128zm0 208c-13.3 0-24 10.7-24 24s10.7 24 24 24l400 0c13.3 0 24-10.7 24-24s-10.7-24-24-24L24 336z"/></symbol>
+  <symbol id="i-angle-down" viewBox="0 0 384 512"><path d="M209.5 369c-9.4 9.4-24.6 9.4-33.9 0L15.5 209c-9.4-9.4-9.4-24.6 0-33.9s24.6-9.4 33.9 0l143 143 143-143c9.4-9.4 24.6-9.4 33.9 0s9.4 24.6 0 33.9l-160 160z"/></symbol>
+  <symbol id="i-ellipsis" viewBox="0 0 448 512"><path d="M448 256a48 48 0 1 1 -96 0 48 48 0 1 1 96 0zm-176 0a48 48 0 1 1 -96 0 48 48 0 1 1 96 0zM48 304a48 48 0 1 1 0-96 48 48 0 1 1 0 96z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 448 512"><path d="M51.6 37.6C39.5 44.8 32 57.9 32 72l0 368c0 14.1 7.5 27.2 19.6 34.4s27.2 7.5 39.6 .7l336-184c12.8-7 20.8-20.5 20.8-35.1s-8-28.1-20.8-35.1l-336-184c-12.4-6.8-27.4-6.5-39.6 .7zM80 426.5L80 85.5 391.3 256 80 426.5z"/></symbol>
 </svg>
-<div class="wrap">
-  <header>
-    <h1 class="sr" id="title">Browser test</h1>
-    <nav class="fnav" id="fnav" aria-label="Features" hidden></nav>
-    <p class="tally" id="verdict"></p>
-  </header>
-  <section class="attention" id="attention" hidden></section>
+<div class="shell">
+  <div class="side-wrap" id="side-wrap">
+  <aside class="side" id="side">
+    <div class="headline">
+      <div class="top">
+        <h1 class="label" id="title">Browser test</h1>
+        <button type="button" id="side-more" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-ellipsis"/></svg></button>
+      </div>
+      <p class="runbar" id="verdict"></p>
+    </div>
+    <div class="groups">
+      <section class="attention" id="attention" hidden></section>
+      <nav class="fnav" id="fnav" aria-label="Scenarios" hidden></nav>
+    </div>
+  </aside>
+  <div id="side-resize" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" tabindex="0"
+       title="Drag to resize · double-click to reset"></div>
+  </div>
   <main id="report"></main>
-  <section class="findings" id="findings" hidden></section>
-  <footer id="footer"></footer>
 </div>
+
+<div id="menu" class="menu" role="menu"></div>
 
 <dialog id="lightbox" tabindex="-1">
   <nav hidden>
@@ -364,6 +452,14 @@
 
 <script>
 const DATA = __DATA__;
+
+// The sidebar's width, as the reader last left it: localStorage, since the report opens as a file and a file page
+// has no cookies to keep it in.
+const SIDE_MIN = 240, SIDE_MAX = 520, SIDE_KEY = "browser-test-side-w";
+try {
+  const w = +localStorage.getItem(SIDE_KEY);
+  if (w) document.documentElement.style.setProperty("--side-w", `${Math.max(SIDE_MIN, Math.min(SIDE_MAX, w))}px`);
+} catch {}
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const ico = (name, cls = "") => `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -400,13 +496,15 @@ const flaky = all.filter((s) => s.flaky);
 // didn't fail, and folding it into a pass rate makes runner trouble read as app trouble.
 // Failed and passed, always both. Didn't finish gets its own segment only when there is some: the runner stopped,
 // the app didn't fail, so it is neither.
+// Passed, failed, didn't finish. The colors say which is which; the words are in a tooltip and for screen readers.
 const tally = [
-  ["failed", t.failed, "circle-xmark", "failed"],
-  ...(unfinished.length ? [["incomplete", unfinished.length, "circle-exclamation", "didn't finish"]] : []),
-  ["passed", t.passed, "circle-check", "passed"],
+  ["passed", t.passed, "passed"],
+  ["failed", t.failed, "failed"],
+  ...(unfinished.length ? [["incomplete", unfinished.length, "didn't finish"]] : []),
 ];
-document.getElementById("verdict").innerHTML = tally.map(([v, n, icon, word]) =>
-  `<span class="${n ? "" : "zero"}" style="--v: var(--${v})" title="${n} ${word}">${ico(icon)}${n}<span class="sr">${word}</span></span>`).join("");
+// The run as one bar: a segment per verdict that has any, its count inside.
+document.getElementById("verdict").innerHTML = tally.filter(([, n]) => n).map(([v, n, word]) =>
+  `<span style="--v: var(--${v}); flex: ${n} 1 0" title="${n} ${word}">${n}<span class="sr"> ${word}</span></span>`).join("");
 document.title = `Browser test — ${t.failed ? `${t.failed} failed` : unfinished.length ? `${unfinished.length} didn't finish` : "all passed"}`;
 
 // Where to look. Each row links to its scenario, and says enough to decide whether to click.
@@ -432,7 +530,7 @@ const rows = [
 ];
 if (rows.length) {
   const box = document.getElementById("attention");
-  box.innerHTML = `<h2>Needs attention</h2><ul>${rows.join("")}</ul>`;
+  box.innerHTML = `<div class="ghead"><h2 class="label">Needs attention</h2><span class="n">${rows.length}</span></div><ul>${rows.join("")}</ul>`;
   box.hidden = false;
 }
 
@@ -469,7 +567,7 @@ function clipTimes(clip, steps) {
 // the steps on the right. With video a step's mark plays from there and its text jumps there; with screenshots
 // the text shows that step's frame.
 // `views` is a second control for the bar, the width chips of a responsive card; `width` sizes the media to it.
-function watchHTML(sc, clips, { views = "", width = null } = {}) {
+function watchHTML(sc, clips, { views = "", width = null, tabs: keepTabs = false } = {}) {
   const steps = sc.steps;
   const video = Boolean(clips?.length);
   const at = CLIPS.length;
@@ -479,9 +577,12 @@ function watchHTML(sc, clips, { views = "", width = null } = {}) {
   // The screenshot opens on the failed step, else the last step that has a frame.
   const first = shots.find((x) => steps[x.i].status === "failed") ?? shots.at(-1);
   const both = video && shots.length;
-  const tabs = both ? `<div class="tabs" role="tablist" aria-label="Evidence">
-      <button type="button" role="tab" data-tab="video" aria-selected="true">Video</button>
-      <button type="button" role="tab" data-tab="shots" aria-selected="false" tabindex="-1">Screenshots</button>
+  // The Video | Screenshots tabs show when this run has both, and on every run of a card where any run has both, so
+  // switching width never makes them vanish: the one this run lacks is there, disabled.
+  const showTabs = both || (keepTabs && (video || shots.length));
+  const tabs = showTabs ? `<div class="tabs" role="tablist" aria-label="Evidence">
+      <button type="button" role="tab" data-tab="video" aria-selected="${video}"${video ? "" : ` tabindex="-1" disabled title="No video of this run"`}>Video</button>
+      <button type="button" role="tab" data-tab="shots" aria-selected="${!video}"${video ? ` tabindex="-1"` : ""}${shots.length ? "" : ` disabled title="No screenshots of this run"`}>Screenshots</button>
     </div>` : "";
   // Two actors: one clip at a time, the first actor's to start. Switching keeps the moment, so flipping between
   // them shows one person's change landing on the other's screen.
@@ -490,12 +591,19 @@ function watchHTML(sc, clips, { views = "", width = null } = {}) {
       ${clips.map((c, j) => `<button type="button" data-actor="${esc(c.actor)}" aria-pressed="${j === 0}">${esc(c.actor)}</button>`).join("")}
     </div>` : "";
   const bar = tabs || actors || views ? `<div class="bar">${tabs}${actors}${views}</div>` : "";
-  const clipsHTML = video ? `<div class="clips${byActor ? " by-actor" : ""}" data-panel="video"${both ? ` role="tabpanel"` : ""}>${clips.map((c, j) => `<figure class="clip" data-actor="${esc(c.actor ?? "")}"${byActor && j > 0 ? " hidden" : ""}>
-        <video data-clip="${at + j}" muted playsinline preload="auto" tabindex="0" aria-label="${esc(c.actor ? `${sc.name}, ${c.actor}` : sc.name)}"></video>
+  // The scrubber: a segment per step this clip holds, in order. Picking one is picking that step.
+  const scrub = (j) => CLIPS[at + j].times.map((w, i) => w ? `<button type="button" data-i="${i}" class="${steps[i].status === "failed" ? "failed" : ""}"
+      aria-label="Step ${i + 1}" tabindex="-1"></button>` : "").join("");
+  const clipsHTML = video ? `<div class="clips${byActor ? " by-actor" : ""}" data-panel="video"${showTabs ? ` role="tabpanel"` : ""}>${clips.map((c, j) => `<figure class="clip" data-actor="${esc(c.actor ?? "")}"${byActor && j > 0 ? " hidden" : ""}>
+        <div class="frame">
+          <video data-clip="${at + j}" muted playsinline preload="auto" tabindex="0" aria-label="${esc(c.actor ? `${sc.name}, ${c.actor}` : sc.name)}"></video>
+          <span class="big-play" aria-hidden="true">${ico("play")}</span>
+          <div class="scrub" aria-hidden="true">${scrub(j)}</div>
+        </div>
         ${c.actor || c.ended ? `<figcaption>${c.actor ? esc(c.actor) : ""}${c.actor && c.ended ? " · " : ""}${c.ended
           ? `<span class="cut">recording cut short: ${esc(c.ended)}</span>` : ""}</figcaption>` : ""}
       </figure>`).join("")}</div>` : "";
-  const shotHTML = shots.length ? `<figure class="shot" data-panel="shots"${both ? ` role="tabpanel" hidden` : ""}>
+  const shotHTML = shots.length ? `<figure class="shot" data-panel="shots"${showTabs ? ` role="tabpanel"` : ""}${video ? " hidden" : ""}>
       <img src="${first.src}" alt="${esc(first.alt)}" data-card="${card}"></figure>` : "";
   const media = clipsHTML || shotHTML ? `<div class="media">${bar}${clipsHTML}${shotHTML}</div>` : "";
   let group = null;
@@ -526,11 +634,11 @@ function watchHTML(sc, clips, { views = "", width = null } = {}) {
 function runHTML(sc) {
   const parts = [
     // Whole seconds are all anyone reads off a run; under one second says so instead of "0s".
-    sc.elapsed_ms >= 100 && `<span class="time">${ico("clock")}${sc.elapsed_ms < 1000 ? "<1" : Math.floor(sc.elapsed_ms / 1000)}s</span>`,
+    sc.elapsed_ms >= 100 && `<span class="time">${sc.elapsed_ms < 1000 ? "<1" : Math.floor(sc.elapsed_ms / 1000)}s</span>`,
     sc.attempts?.length > 1 && `<abbr title="${esc(sc.attempts.map((a) => `${a.pass} ${a.run_id}: ${LABEL[a.verdict] ?? a.verdict}`).join("\n"))}">${sc.attempts.length} attempts</abbr>`,
   ].filter(Boolean);
-  return (parts.length ? `<span class="run">${parts.join(" · ")}</span>` : "")
-    + (sc.runner ? `<span class="badge runner ${esc(sc.runner)}">${esc(sc.runner)}</span>` : "");
+  return (sc.runner ? `<span class="badge runner ${esc(sc.runner)}">${esc(sc.runner)}</span>` : "")
+    + (parts.length ? `<span class="run">${parts.join(" · ")}</span>` : "");
 }
 
 function scenarioHTML(sc) {
@@ -538,11 +646,13 @@ function scenarioHTML(sc) {
   const flakyBadge = sc.flaky ? `<span class="badge flaky">flaky</span>` : "";
   const replays = replaysOf(sc);
   const broke = brokeAt(sc);
+  const whys = [sc.flaky && `<div class="flaky-why">${esc(sc.flaky_reason ?? "attempts disagreed")}</div>`,
+    broke.length && `<div class="resp-why">couldn't be finished at ${px(broke)} in the responsive replay</div>`].filter(Boolean).join("");
   const head = `<div class="chead">
       <div class="left">${ico(VERDICT_ICON[sc.verdict], "verdict-icon")}<h3>${esc(sc.name)}</h3></div>
-      <div class="left">${sc.recorded_steps === 0 ? `<span class="stopped">runner stopped before step 1 of ${sc.expected_steps}</span>` : runHTML(sc)}${flakyBadge}</div>
-    </div>${sc.flaky ? `<div class="flaky-why">${esc(sc.flaky_reason ?? "attempts disagreed")}</div>` : ""}${broke.length
-      ? `<div class="resp-why">couldn't be finished at ${px(broke)} in the responsive replay</div>` : ""}`;
+      <div class="badges">${sc.recorded_steps === 0 ? `<span class="stopped">runner stopped before step 1 of ${sc.expected_steps}</span>${flakyBadge}`
+        : `<span class="badge verdict">${LABEL[sc.verdict] ?? esc(sc.verdict)}</span>${flakyBadge}${runHTML(sc)}`}</div>
+    </div>${whys ? `<div class="why-lines">${whys}</div>` : ""}`;
   const stopped = sc.verdict === "incomplete" || sc.verdict === "not_run"
     ? `<div class="failure warn">${ico("circle-exclamation")}<div><b>${unfinishedWhy(sc)}</b><span>No step failed, so this is not a pass.</span></div></div>`
     : "";
@@ -558,15 +668,18 @@ function scenarioHTML(sc) {
       <button type="button" data-view="f" aria-pressed="${key === "f"}">Functional${replays.some((w) => w.width === 1280) ? "" : " · 1280"}</button>
       ${replays.map((w) => `<button type="button" data-view="${w.width}" aria-pressed="${key === String(w.width)}" style="--v: var(--${w.verdict})">${w.verdict === "passed" ? "" : ico(VERDICT_ICON[w.verdict])}${w.width}</button>`).join("")}
     </div>`;
+  // Any run of the card with video and any with screenshots: then every run keeps the tabs.
+  const runs = [...(sc.recorded_steps ? [[sc.steps, clipsFor(sc)]] : []), ...replays.map((w) => [w.steps, clipsFor({ ...w, feature: sc.feature, name: sc.name }, w.width)])];
+  const keepTabs = runs.some(([, c]) => c.length) && runs.some(([st]) => st.some((x) => x.img));
   const functional = sc.recorded_steps === 0
     ? `<div class="view" data-view="f"><div class="bar">${chips("f")}</div><span class="stopped-view">The functional run recorded nothing for this scenario.</span></div>`
-    : `<div class="view" data-view="f">${watchHTML(sc, clipsFor(sc), { views: chips("f") })}${stopped}</div>`;
+    : `<div class="view" data-view="f">${watchHTML(sc, clipsFor(sc), { views: chips("f"), tabs: keepTabs })}${stopped}</div>`;
   const widths = replays.map((w) => {
     const r = { ...w, feature: sc.feature, name: sc.name };
     const why = w.verdict === "incomplete" || w.verdict === "not_run"
       ? `<div class="why-width">Recorded ${w.recorded_steps} of ${w.expected_steps} steps at ${w.width}px, then stopped.</div>` : "";
     return `<div class="view" data-view="${w.width}" hidden>
-      ${watchHTML(r, clipsFor(r, w.width), { views: chips(String(w.width)), width: w.width })}${why}</div>`;
+      ${watchHTML(r, clipsFor(r, w.width), { views: chips(String(w.width)), width: w.width, tabs: keepTabs })}${why}</div>`;
   }).join("");
   return `<article class="card ${sc.verdict} has-views" id="${id}" style="--v: var(--${sc.verdict})">
     ${head}
@@ -581,15 +694,15 @@ document.getElementById("report").innerHTML = DATA.features.map((f, fi) => {
     <div class="fhead">
       <div>
         <h2>${esc(f.name || f.file.split("/").pop())}</h2>
-        <span class="file">${esc(f.file)}</span>
+        <span class="file">${esc(f.file.slice(0, f.file.lastIndexOf("/") + 1))}<b>${esc(f.file.split("/").pop())}</b></span>
       </div>
-      <span class="count" style="color: var(--${pass === total ? "passed" : "failed"})">${pass} / ${total}</span>
+      <span class="count" style="--v: var(--${pass === total ? "passed" : "failed"})">${pass} of ${total} passed</span>
     </div>
     ${f.testdata.length ? `<details class="testdata"><summary>${ico("chevron-right", "chev")}Test data · ${plural(f.testdata.length, "command")}</summary>
       <ul>${f.testdata.map((d) => `<li>${esc(d.command)}</li>`).join("")}</ul></details>` : ""}
     ${f.scenarios.map(scenarioHTML).join("")}
   </section>`;
-}).join("");
+}).join("") + `<section class="findings" id="findings" hidden></section>`;
 
 function findingHTML(g) {
   const shot = g.occurrences.find((o) => o.img);
@@ -622,18 +735,13 @@ if (DATA.findings?.total) {
       A finding seen on several transitions is listed once with every place it showed up. These never change a scenario's verdict.</p>
     ${foci.map((f) => {
       const counts = DATA.findings.by_focus[f];
-      return `<div class="focus">
+      return `<div class="focus" id="focus-${esc(f)}">
         <h3>${esc(f)}<span class="counts">${IMPACTS.filter((i) => counts[i]).map((i) => `${counts[i]} ${i}`).join(" · ")}</span></h3>
         ${DATA.findings.groups.filter((g) => g.focus === f).map(findingHTML).join("")}
       </div>`;
     }).join("")}`;
   el.hidden = false;
 }
-
-document.getElementById("footer").innerHTML = ico("camera") + [
-  CLIPS.length && plural(CLIPS.length, "video clip"),
-  DATA.frames && `${DATA.frames} frames · ${Object.keys(DATA.images).length} distinct images`,
-].filter(Boolean).join(" · ") + ` · generated by <a href="https://github.com/robmadole/agent-tools/tree/main/plugins/testing/skills/browser-test">browser-test</a>`;
 
 // Clips are files beside the report (video/*.mp4), loaded only when their card comes near the screen: a big run
 // holds hundreds of them, and opening them all up front would stall the page.
@@ -675,9 +783,15 @@ for (const watch of document.querySelectorAll(".watch")) {
     if (now < 0 && t >= clip(v).duration - 0.05) now = items.findLastIndex((li) => times[li.dataset.i]);
     if (now >= 0) picked = items[now];
     mark(now);
+    // The scrubber fills up to the step on screen.
+    const ni = now >= 0 ? +items[now].dataset.i : -1;
+    for (const b of v.closest("figure").querySelectorAll(".scrub button")) {
+      b.classList.toggle("on", +b.dataset.i === ni);
+      b.classList.toggle("done", ni >= 0 && +b.dataset.i < ni);
+    }
   };
   const select = (name) => {
-    if (!tabs.length || name === tab) return;
+    if (!tabs.length || name === tab || tabs.find((x) => x.dataset.tab === name)?.disabled) return;
     tab = name;
     for (const t of tabs) {
       const on = t.dataset.tab === name;
@@ -743,8 +857,18 @@ for (const watch of document.querySelectorAll(".watch")) {
       selectAndBar(next.dataset.tab);
     });
   });
+  // A scrubber segment is its step: picking one does what picking the step's text does.
+  watch.addEventListener("click", (e) => {
+    const b = e.target.closest(".scrub button");
+    if (b) items.find((li) => li.dataset.i === b.dataset.i)?.querySelector(".go").click();
+  });
   for (const v of videos) {
     load.observe(v);
+    // The big play mark shows while the clip is paused. It only marks the spot: the pointer goes through it to the
+    // clip, whose own controls show on hover and play on a click.
+    const fig = v.closest("figure");
+    v.addEventListener("play", () => fig.classList.add("playing"));
+    v.addEventListener("pause", () => fig.classList.remove("playing"));
     // Open on the frame the scenario ended on (the result, or the failure), not the blank page most clips start
     // on. Pressing play from there starts from the top.
     let fresh = true;
@@ -809,50 +933,142 @@ for (const watch of document.querySelectorAll(".watch")) {
   }
 }
 
-// The feature nav, always shown: one button per feature, worst verdict as its icon, the one being read marked as current.
+// The scenario list in the sidebar: a group per feature, a link per scenario with its verdict as a dot, then the
+// foci of the findings. The scenario being read is marked as current, and kept in sight in the sidebar.
 if (DATA.features.length) {
   const nav = document.getElementById("fnav");
-  const worst = (f) => ["failed", "incomplete", "not_run"].find((v) => f.scenarios.some((s) => s.verdict === v)) ?? "passed";
-  const attention = document.getElementById("attention");
-  // Needs attention takes the color and icon of its first row, which is its worst.
-  const first = attention.querySelector("li [style*='--v']");
-  const attn = first ? `<a href="#attention" style="--v: ${first.style.getPropertyValue("--v")}">${ico(first.querySelector("use")?.getAttribute("href").slice(3) ?? "triangle-exclamation")}Needs attention</a>` : "";
-  nav.innerHTML = `<div class="list">${attn}${
-    DATA.features.map((f, fi) => {
-      const v = worst(f);
-      return `<a href="#f-${fi}" style="--v: var(--${v})">${ico(VERDICT_ICON[v])}${esc(f.name || f.file.split("/").pop())}</a>`;
-    }).join("")}${DATA.findings?.total ? `<a href="#findings" style="--v: var(--serious)">${ico("triangle-exclamation")}Focus findings</a>` : ""}</div>
-    <button type="button" class="top" aria-label="Back to top" title="Back to top">${ico("to-top")}</button>`;
+  const side = document.getElementById("side");
+  const fname = (f) => f.name || f.file.split("/").pop();
+  const groups = DATA.features.map((f, fi) => {
+    const pass = f.scenarios.filter((s) => s.verdict === "passed").length;
+    return `<div class="group">
+      <a class="ghead" href="#f-${fi}" style="--v: var(--${pass === f.scenarios.length ? "passed" : "failed"})"><span class="label">${esc(fname(f))}</span><span class="n">${pass} / ${f.scenarios.length}</span></a>
+      ${f.scenarios.map((sc) => `<a class="sc${sc.verdict !== "passed" || sc.flaky ? " loud" : ""}" href="#${cardId(sc.feature, sc.name)}" style="--v: var(--${sc.verdict})">
+        <span class="dot"></span><span class="name">${esc(sc.name)}</span>${sc.flaky ? ico("triangle-exclamation") : ""}<span class="sr">, ${LABEL[sc.verdict] ?? esc(sc.verdict)}${sc.flaky ? ", flaky" : ""}</span></a>`).join("")}
+    </div>`;
+  });
+  if (DATA.findings?.total) {
+    const worst = (f) => IMPACTS.find((i) => DATA.findings.by_focus[f]?.[i]) ?? "minor";
+    const foci = [...new Set(DATA.findings.groups.map((g) => g.focus))];
+    groups.push(`<div class="group">
+      <a class="ghead" href="#findings" style="--v: var(--serious)"><span class="label">Focus findings</span><span class="n">${DATA.findings.total}</span></a>
+      ${foci.map((f) => `<a class="sc loud" href="#focus-${esc(f)}" style="--v: var(--${worst(f)})"><span class="dot"></span><span class="name" style="text-transform: capitalize">${esc(f)}</span></a>`).join("")}
+    </div>`);
+  }
+  nav.innerHTML = groups.join("");
   nav.hidden = false;
-  const list = nav.querySelector(".list");
-  nav.querySelector(".top").addEventListener("click", () =>
-    scrollTo({ top: 0 })); // smooth from html's scroll-behavior, instant with reduced motion
-  const links = [...nav.querySelectorAll("a")];
+  const links = [...nav.querySelectorAll("a.sc")];
   const targets = links.map((a) => document.getElementById(a.getAttribute("href").slice(1)));
   let current = null;
-  const mark = () => {
-    const head = nav.closest("header");
-    const stuck = head.getBoundingClientRect().top <= 0.5 && scrollY > 0;
-    head.classList.toggle("stuck", stuck);
-    nav.classList.toggle("stuck", stuck);
-    // The current section is the last one whose top has passed under the nav.
-    const line = nav.getBoundingClientRect().bottom + 24;
-    const i = targets.reduce((k, t, j) => (t.getBoundingClientRect().top <= line ? j : k), -1);
+  const mark = (follow = true) => {
+    // Back at the top of the page, the sidebar goes back to its own top, headline showing.
+    if (follow && scrollY < 40) { side.scrollTo({ top: 0, behavior: "instant" }); follow = false; }
+    // The current one is the last whose top has passed a line a third of the way down the window.
+    // At the bottom of the page the last ones can't scroll that far, so there it is the last one on screen.
+    const bottom = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+    const line = bottom ? innerHeight - 40 : innerHeight / 3;
+    const i = targets.reduce((k, t, j) => (t && t.getBoundingClientRect().top <= line ? j : k), -1);
     const a = links[i] ?? null;
     if (a === current) return;
     current?.removeAttribute("aria-current");
     current = a;
     if (!a) return;
     a.setAttribute("aria-current", "true");
-    // Keep the current button in sight without moving the page: scroll the nav only.
-    const l = a.offsetLeft, r = l + a.offsetWidth; // the list is the offset parent
-    if (l < list.scrollLeft) list.scrollTo({ left: l - 24 });
-    // Past the right edge: bring its end into view, but never so far that its start goes off the left.
-    else if (r > list.scrollLeft + list.clientWidth) list.scrollTo({ left: Math.max(0, Math.min(l - 8, r - list.clientWidth + 24)) });
+    // Keep it in sight without moving the page: scroll the sidebar only, and only once the reader scrolls, so the
+    // page opens with the sidebar's headline showing.
+    if (!follow) return;
+    const r = a.getBoundingClientRect(), box = side.getBoundingClientRect();
+    if (r.top < box.top + 40) side.scrollBy({ top: r.top - box.top - 40 });
+    else if (r.bottom > box.bottom - 40) side.scrollBy({ top: r.bottom - box.bottom + 40 });
   };
   let queued = false;
   addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; mark(); }); } }, { passive: true });
-  mark();
+  mark(false);
+}
+
+// The sidebar's resize handle, as deskcheck's: drag, or focus it and use ←/→ (Shift for big steps); double-click
+// resets.
+{
+  const h = document.getElementById("side-resize"), side = document.getElementById("side-wrap"), root = document.documentElement;
+  const width = () => Math.round(side.getBoundingClientRect().width);
+  const set = (w, save) => {
+    w = Math.round(Math.max(SIDE_MIN, Math.min(SIDE_MAX, w)));
+    root.style.setProperty("--side-w", `${w}px`);
+    h.setAttribute("aria-valuenow", w);
+    if (save) try { localStorage.setItem(SIDE_KEY, w); } catch {}
+    return w;
+  };
+  h.setAttribute("aria-valuemin", SIDE_MIN);
+  h.setAttribute("aria-valuemax", SIDE_MAX);
+  h.setAttribute("aria-valuenow", width());
+  h.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    h.setPointerCapture(ev.pointerId);
+    h.classList.add("dragging");
+    document.body.classList.add("resizing");
+    const left = side.getBoundingClientRect().left;
+    const move = (e) => set(e.clientX - left, false);
+    const up = (e) => {
+      set(e.clientX - left, true);
+      h.classList.remove("dragging");
+      document.body.classList.remove("resizing");
+      h.removeEventListener("pointermove", move);
+      h.removeEventListener("pointerup", up);
+    };
+    h.addEventListener("pointermove", move);
+    h.addEventListener("pointerup", up);
+  });
+  h.addEventListener("dblclick", () => {
+    root.style.removeProperty("--side-w");
+    try { localStorage.removeItem(SIDE_KEY); } catch {}
+    h.setAttribute("aria-valuenow", width());
+  });
+  h.addEventListener("keydown", (ev) => {
+    if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
+    ev.preventDefault();
+    set(width() + (ev.shiftKey ? 48 : 16) * (ev.key === "ArrowLeft" ? -1 : 1), true);
+  });
+}
+
+// The sidebar's ••• menu: appearance, as deskcheck's. Light, Dark, or Auto (follow the system), kept for the next
+// report.
+{
+  const btn = document.getElementById("side-more"), menu = document.getElementById("menu");
+  const close = () => {
+    menu.classList.remove("open");
+    btn.classList.remove("on");
+    btn.setAttribute("aria-expanded", "false");
+  };
+  const open = () => {
+    const pref = document.documentElement.dataset.themePref || "auto";
+    menu.innerHTML = `<span class="label">Appearance</span>
+      <div class="theme-seg" role="radiogroup" aria-label="Light / Dark mode">${[["light", "Light"], ["dark", "Dark"], ["auto", "Auto"]]
+        .map(([v, l]) => `<button type="button" role="radio" data-theme="${v}" class="${v === pref ? "on" : ""}" aria-checked="${v === pref}"${v === "auto" ? ` title="Follow the system setting"` : ""}>${l}</button>`).join("")}</div>`;
+    // Beside the button, to the right of the sidebar, kept on screen.
+    const r = btn.getBoundingClientRect();
+    menu.style.left = `${r.right + 10}px`;
+    menu.style.top = "0px";
+    menu.classList.add("open");
+    menu.style.top = `${Math.max(8, Math.min(r.top - 6, innerHeight - menu.offsetHeight - 12))}px`;
+    btn.classList.add("on");
+    btn.setAttribute("aria-expanded", "true");
+    menu.querySelector(".on")?.focus();
+  };
+  btn.addEventListener("click", (e) => { e.stopPropagation(); menu.classList.contains("open") ? close() : open(); });
+  menu.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const b = e.target.closest(".theme-seg button");
+    if (!b) return;
+    try { localStorage.setItem("browser-test-theme", b.dataset.theme); } catch {}
+    window.applyTheme();
+    for (const o of menu.querySelectorAll(".theme-seg button")) {
+      o.classList.toggle("on", o === b);
+      o.setAttribute("aria-checked", String(o === b));
+    }
+  });
+  document.addEventListener("click", (e) => { if (!e.target.closest("#menu, #side-more")) close(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu.classList.contains("open")) { close(); btn.focus(); } });
+  addEventListener("resize", close);
 }
 
 // Run chips on a card with responsive replays: show that run's view, on the same step and tab as the one left behind.
