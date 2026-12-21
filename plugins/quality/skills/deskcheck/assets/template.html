@@ -333,16 +333,18 @@
   /* ===== Floating bar: a long hunk or file whose head has scrolled away =====
      Right edge of the reading column, at the bottom. Quiet while you read; it
      firms up on hover, keyboard focus, or once the item's end is in view. */
-  /* The dock is a sticky, zero-height line inside the section, just before its
-     closing row: the browser keeps the bar 18px off the bottom of the view as
-     you scroll (no script in the loop, so it never trails the page). Once the
-     whole closing row is in view the dock rests at its own place and the bar
-     glides down and left onto that row, beside "Mark section reviewed"
-     (.docked, set by fbarDraw). The closing row's capsule sits 32-60px below
-     the dock; 78px of stick keeps that row in view before the dock lets go. */
+  /* The dock is a sticky, zero-height line at the very end of the hunk or file
+     the bar is about (fbarDraw moves it there). While that item runs past the
+     bottom of the view the browser holds the dock 6px above it, so the bar
+     floats 18px off the bottom (no script in the loop, so it never trails the
+     page). When the item's end comes up the dock rests there and the bar rides
+     up with it, 12px inside the item's bottom right corner: it never leaves the
+     thing it acts on. */
   /* sticky measures from inside #content's 160px bottom padding, hence - 160px */
-  .fbar-dock { position:sticky; bottom:calc(78px - 160px); height:0; z-index:20; }
-  #fbar { position:absolute; bottom:-60px; display:flex; align-items:center; gap:12px;
+  .fbar-dock { position:sticky; bottom:calc(6px - 160px); height:0; z-index:20; }
+  /* a file is a flex column with a 10px gap: don't let the dock add another */
+  .file > .fbar-dock { margin-top:-10px; }
+  .fbar { position:absolute; bottom:12px; display:flex; align-items:center; gap:12px;
           height:42px; padding:0 4px 0 16px; box-sizing:border-box; border-radius:999px;
           /* the side bar's glass */
           background:linear-gradient(160deg, var(--at-glass-top) 0%, var(--at-glass-bottom) 100%);
@@ -357,39 +359,38 @@
           visibility:hidden; pointer-events:none;
           transition:opacity .18s ease, transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .2s ease,
                      visibility 0s linear .22s; }
-  #fbar.show { opacity:1; transform:none; visibility:visible; pointer-events:auto;
+  .fbar.show { opacity:1; transform:none; visibility:visible; pointer-events:auto;
                transition:opacity .18s ease, transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .2s ease,
                           visibility 0s; }
-  /* centered on the closing row's 28px capsule */
-  #fbar.docked { bottom:-67px; }
-  /* once it's up, moving between floating and docked is a glide, not a jump */
-  #fbar.show.glide { transition:opacity .18s ease, transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .2s ease,
-                                visibility 0s, right .32s cubic-bezier(.2,.8,.2,1), bottom .32s cubic-bezier(.2,.8,.2,1); }
-  @media (prefers-reduced-motion: reduce) { #fbar.show.glide { transition:opacity .18s ease, visibility 0s; } }
-  #fbar.active, #fbar:hover, #fbar:focus-within {
+  .fbar.active, .fbar:hover, .fbar:focus-within {
     box-shadow:0 1px 0 var(--at-glass-highlight) inset, 0 20px 50px -12px var(--at-glass-shadow),
                0 2px 6px rgba(60,48,36,.06); }
-  @media (prefers-reduced-motion: reduce) { #fbar, #fbar.show { transform:none; } }
-  #fbar .fb-path { min-width:0; color:var(--at-muted); font-weight:500; overflow:hidden; text-overflow:ellipsis; }
-  #fbar .fb-path .dir { color:var(--at-faint); font-weight:400; }
-  #fbar .fb-pos { display:flex; align-items:center; gap:8px; flex:none; font-size:11.5px; }
-  #fbar .fb-track { display:block; width:44px; height:4px; border-radius:3px; overflow:hidden;
+  @media (prefers-reduced-motion: reduce) { .fbar, .fbar.show { transform:none; } }
+  .fbar .fb-path { min-width:0; color:var(--at-muted); font-weight:500; overflow:hidden; text-overflow:ellipsis; }
+  .fbar .fb-path .dir { color:var(--at-faint); font-weight:400; }
+  .fbar .fb-pos { display:flex; align-items:center; gap:8px; flex:none; font-size:11.5px; }
+  .fbar .fb-track { display:block; width:44px; height:4px; border-radius:3px; overflow:hidden;
                     background:var(--at-track); }
-  #fbar .fb-track i { display:block; height:100%; width:0; background:var(--at-faint); }
-  #fbar .fb-groups { display:flex; gap:4px; flex:none; opacity:.7; transition:opacity .15s ease; }
-  #fbar .fb-group { display:flex; align-items:center; gap:7px; height:32px; padding:0 3px 0 10px;
+  .fbar .fb-track i { display:block; height:100%; width:0; background:var(--at-faint); }
+  .fbar .fb-groups { display:flex; gap:4px; flex:none; opacity:.7; transition:opacity .15s ease; }
+  .fbar .fb-group { display:flex; align-items:center; gap:7px; height:32px; padding:0 3px 0 10px;
                     border-radius:999px; background:var(--at-row-pressed); }
-  #fbar .fb-group[hidden] { display:none; }
-  #fbar .fb-kind { display:flex; color:var(--at-muted); }
-  #fbar .fb-kind svg.fa-icon { width:11px; height:11px; }
-  #fbar .capsule { background:var(--at-card-raised); }
-  #fbar .capsule button { width:30px; }
-  #fbar .capsule .cap-toggle svg.fa-icon { width:8px; height:10px; }
-  #fbar.active .fb-path, #fbar:hover .fb-path, #fbar:focus-within .fb-path { color:var(--at-ink); }
-  #fbar.active .fb-pos, #fbar:hover .fb-pos, #fbar:focus-within .fb-pos { color:var(--at-muted); }
-  #fbar.active .fb-track i, #fbar:hover .fb-track i, #fbar:focus-within .fb-track i { background:var(--at-accent); }
-  #fbar.active .fb-groups, #fbar:hover .fb-groups, #fbar:focus-within .fb-groups { opacity:1; }
-  #fbar .capsule button:focus-visible { outline:none; background:var(--at-more-hover); }
+  /* a level that doesn't apply here (no long hunk, or no file mark) stays in
+     place, so the bar never changes width as you read, but goes flat and faint:
+     no pill behind it, no capsule chrome, buttons off */
+  .fbar .fb-group.off { background:none; opacity:.35; }
+  .fbar .fb-group.off .capsule { background:none; border-color:transparent; box-shadow:none; }
+  .fbar .fb-group.off button { cursor:default; pointer-events:none; }
+  .fbar .fb-kind { display:flex; color:var(--at-muted); }
+  .fbar .fb-kind svg.fa-icon { width:11px; height:11px; }
+  .fbar .capsule { background:var(--at-card-raised); }
+  .fbar .capsule button { width:30px; }
+  .fbar .capsule .cap-toggle svg.fa-icon { width:8px; height:10px; }
+  .fbar.active .fb-path, .fbar:hover .fb-path, .fbar:focus-within .fb-path { color:var(--at-ink); }
+  .fbar.active .fb-pos, .fbar:hover .fb-pos, .fbar:focus-within .fb-pos { color:var(--at-muted); }
+  .fbar.active .fb-track i, .fbar:hover .fb-track i, .fbar:focus-within .fb-track i { background:var(--at-accent); }
+  .fbar.active .fb-groups, .fbar:hover .fb-groups, .fbar:focus-within .fb-groups { opacity:1; }
+  .fbar .capsule button:focus-visible { outline:none; background:var(--at-more-hover); }
 
   /* ===== Files and hunks ===== */
   .file { display:flex; flex-direction:column; gap:10px; position:relative; }
@@ -774,8 +775,7 @@
   /* Two tabs grow out of the ring in its own teal, flat where they meet it and
      rounded on the far side: the eye on the left edge (what ":" will attach),
      the keys along the top edge. Each sits on the ring's outer line, which is
-     20px out for a section, 10px for a file and 3px for a hunk. The eye sits
-     below the ring's rounded corner, so its flat side meets a straight edge. */
+     20px out for a section, 10px for a file and 3-5px for a hunk. */
   .focus-eye, .focus-keys { position:absolute; z-index:3; pointer-events:none;
                             background:var(--at-accent); color:var(--at-on-done); }
   .focus-eye { width:20px; height:24px; padding-left:2px; box-sizing:border-box; border-radius:8px 0 0 8px;
@@ -783,7 +783,11 @@
   .focus-eye svg.fa-icon { width:12px; height:11px; }
   .sec.kbd-focus > .focus-eye { left:-40px; top:6px; }
   .file.kbd-focus > .focus-eye { left:-30px; top:6px; }
-  .hunk.kbd-focus > .focus-eye { left:-23px; top:15px; }
+  /* a hunk's eye is centred on its head row. Its flat side ends at -4px, the
+     middle of the ring's 2px band (3-5px out), so at fractional positions it
+     neither pokes into the gap inside the ring nor leaves one outside it. At
+     9px down the ring is still curving, but its band still crosses -4px. */
+  .hunk.kbd-focus > .focus-eye { left:-24px; top:9px; }
   /* the keys sit at the ring's top right. For a hunk and a section they hang
      down inside it (flat against it, rounded below); a hunk's stop short of its
      head's buttons (setKbdFocus sets `right`). A file's sit on top of the ring
@@ -1817,6 +1821,7 @@ function ensureFile(path) {
           }
         });
         addTrailingGap(path, d.total_new);
+        fbarUpdate();   // its rows are drawn now: the bar can count them
       })
       .catch(() => fileLoads.delete(path)));
   }
@@ -3225,7 +3230,50 @@ function checklist() {
 // covers its hunks without marking them one by one.
 const done = n => !!n.closest('[data-key].reviewed');
 
-function setKbdFocus(n) {
+// Glide #content until `n` sits where scrollIntoView({ block }) would put it.
+// Eased, about 250-550ms whatever the distance (the browser's own smooth
+// scroll crawls over a long hunk). The goal is measured once by letting
+// scrollIntoView place it and putting the scroll back before anything paints,
+// then followed every frame by where `n` is, so hunks above it that fill in
+// mid-glide don't throw it off. A wheel, touch or key from the reader stops it.
+let glideStop = null;
+function glideTo(n, block) {
+  glideStop?.();
+  const c = $('#content');
+  const from = c.scrollTop;
+  n.scrollIntoView({ block });
+  const want = n.getBoundingClientRect().top;
+  const dist = Math.abs(c.scrollTop - from);
+  c.scrollTop = from;
+  if (dist < 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    n.scrollIntoView({ block });
+    return Promise.resolve();
+  }
+  const ms = Math.min(550, 250 + dist / 12);
+  const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  return new Promise(done => {
+    let frame = 0;
+    const t0 = performance.now();
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(e => c.removeEventListener(e, stop));
+      if (glideStop === stop) glideStop = null;
+      done();
+    };
+    ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(e => c.addEventListener(e, stop, { passive: true }));
+    glideStop = stop;
+    const step = now => {
+      const t = Math.min(1, (now - t0) / ms);
+      const to = c.scrollTop + n.getBoundingClientRect().top - want;
+      c.scrollTop = from + (to - from) * ease(t);
+      if (t < 1) frame = requestAnimationFrame(step); else stop();
+    };
+    frame = requestAnimationFrame(step);
+  });
+}
+
+// `smooth` glides there (and resolves once it's arrived) instead of jumping.
+function setKbdFocus(n, { smooth = false } = {}) {
   if (kbdFocus) kbdFocus.classList.remove('kbd-focus');
   document.querySelectorAll('.focus-eye, .focus-keys').forEach(e => e.remove());
   kbdFocus = n;
@@ -3261,7 +3309,11 @@ function setKbdFocus(n) {
   const fits = n.getBoundingClientRect().height < $('#content').clientHeight * 0.8;
   // (a section's ring, and the keys tab on it, sit 40px above its box)
   n.style.scrollMarginTop = fits ? '' : (level === 'section' ? '32px' : '16px');
-  n.scrollIntoView({ block: fits ? 'center' : 'start' });
+  const block = fits ? 'center' : 'start';
+  if (smooth) return glideTo(n, block);
+  glideStop?.();
+  n.scrollIntoView({ block });
+  return Promise.resolve();
 }
 
 // Step to the next (dir 1) or previous (dir -1) item not yet done. The first
@@ -3295,13 +3347,15 @@ async function markCurrent() {
 // where you are, how far through, and per level (hunk, file) a capsule to jump
 // back to its head or mark it reviewed. Not a sticky header: nothing shows
 // while an item's head is on screen.
+// The bar lives in a sticky dock at the end of the item it's about (the hunk,
+// or the file when no hunk is long), so it can't float past that item's end:
+// it rides up with it. When the item changes, the old bar fades out where it
+// is and a new one fades in at the new item's dock.
 const FBAR_CLEAR = 70;   // px above the bottom of #content the bar occupies
-let fbarEl = null, fbarFrame = 0;
-const fbarDock = el('div', 'fbar-dock');
+let fbarCur = null, fbarFrame = 0;   // { dock, bar, host }
 
 function fbarBuild() {
-  const bar = el('div');
-  bar.id = 'fbar';
+  const bar = el('div', 'fbar');
   const pos = el('div', 'fb-pos');
   const track = el('span', 'fb-track');
   track.append(el('i'));
@@ -3322,15 +3376,16 @@ function fbarBuild() {
     mark.type = 'button';
     mark.innerHTML = FA_CHECK;
     mark.title = 'Mark ' + kind + ' reviewed';
-    top.onclick = () => g._node && setKbdFocus(g._node);
+    top.onclick = () => g._node && setKbdFocus(g._node, { smooth: true });
     mark.onclick = async () => {
       const n = g._node, own = n && ownMark(n);
       if (!own) return;
       // Marking: first do what the up-arrow does (back to its head, ringed), so
       // you see what you're checking off, then check it off there.
       if (!own.classList.contains('on')) {
-        setKbdFocus(n);
-        await new Promise(r => setTimeout(r, 220));
+        await setKbdFocus(n, { smooth: true });
+        // a beat with the ring on it before it folds
+        await new Promise(r => setTimeout(r, 160));
       }
       // the item's own button, so a single-hunk file still marks its hunk too
       await own.onclick({ stopPropagation() {} });
@@ -3346,8 +3401,22 @@ function fbarBuild() {
   // A mouse click leaves no focus behind, so Space keeps scrolling the diff
   // instead of pressing the button again (keyboard focus stays put).
   bar.addEventListener('click', ev => { if (ev.detail) ev.target.closest('button')?.blur(); });
-  fbarDock.append(bar);
   return bar;
+}
+
+// A bar and its dock at the end of `host`, the hunk or file it's about.
+function fbarMount(host) {
+  const dock = el('div', 'fbar-dock');
+  const bar = fbarBuild();
+  dock.append(bar);
+  host.append(dock);
+  return { dock, bar, host };
+}
+
+// Fade the old bar out in place (it keeps riding with its item), then drop it.
+function fbarRetire(c) {
+  c.bar.classList.remove('show', 'active');
+  setTimeout(() => { if (fbarCur !== c) c.dock.remove(); }, 300);
 }
 
 // An open item taller than the screen whose head is above the top of #content
@@ -3371,7 +3440,6 @@ function fbarUpdate() {
 function fbarDraw() {
   const content = $('#content');
   if (!content) return;
-  const bar = fbarEl || (fbarEl = fbarBuild());
   const box = content.getBoundingClientRect();
   const inView = n => { const r = n.getBoundingClientRect(); return r.top < box.bottom && r.bottom > box.top; };
   let file = null, hunk = null;
@@ -3385,7 +3453,13 @@ function fbarDraw() {
     }
   }
   const inner = hunk || file;
-  if (!inner) { bar.classList.remove('show', 'glide'); return; }
+  if (!inner) { fbarCur?.bar.classList.remove('show'); return; }
+  // the item it's about changed (or was drawn again): a new bar in its dock
+  if (!fbarCur || fbarCur.host !== inner || !inner.contains(fbarCur.dock)) {
+    if (fbarCur) fbarRetire(fbarCur);
+    fbarCur = fbarMount(inner);
+  }
+  const { bar, dock: dockEl } = fbarCur;
 
   const key = (file || hunk).dataset.key;
   const path = key.slice(5, key.lastIndexOf(':'));
@@ -3415,8 +3489,9 @@ function fbarDraw() {
   for (const g of bar.querySelectorAll('.fb-group')) {
     const n = g.dataset.kind === 'hunk' ? hunk : file;
     g._node = n;
-    g.hidden = !n;
-    if (n) $('.mark', g).classList.toggle('on', !!state[n.dataset.key]);
+    g.classList.toggle('off', !n);
+    g.querySelectorAll('button').forEach(b => { b.disabled = !n; });
+    $('.mark', g).classList.toggle('on', !!n && !!state[n.dataset.key]);
   }
   bar.classList.toggle('active', r.bottom <= box.bottom);
   // Stop short of the page's capsule column (file and hunk heads keep their
@@ -3424,29 +3499,10 @@ function fbarDraw() {
   const caps = [file, hunk].filter(Boolean).map(n => ownMark(n)?.closest('.capsule')).filter(Boolean);
   const capLeft = caps.length ? Math.min(...caps.map(cp => cp.getBoundingClientRect().left))
     : box.right - (content.offsetWidth - content.clientWidth) - 64 - 80;
-  // into the section, just before its closing capsule (see .fbar-dock)
-  const sec = inner.closest('.sec');
-  const secEnd = sec && sec.querySelector(':scope > .sec-end');
-  if (sec && fbarDock.parentElement !== sec) secEnd ? secEnd.before(fbarDock) : sec.append(fbarDock);
-  const dock = fbarDock.getBoundingClientRect();
-  // the dock has let go of the bottom of the view and rests at its own place:
-  // the section's end is up, so the bar moves onto its closing row
-  const endCap = secEnd && secEnd.querySelector(':scope > .capsule');
-  const docked = !!endCap && fbarDock.parentElement === sec
-    && Math.abs(dock.top - secEnd.getBoundingClientRect().top) < 1;
-  let edge = capLeft - 14;   // the bar's right edge
-  // it steps left as soon as the closing capsule peeks in below it, then
-  // settles onto the row when the dock lets go: never over the button
-  if (endCap && endCap.getBoundingClientRect().top < box.bottom) {
-    const count = secEnd.querySelector('.sec-count');
-    const lefts = [endCap, count].filter(x => x && x.offsetWidth).map(x => x.getBoundingClientRect().left);
-    edge = Math.min(...lefts) - 14;
-  }
-  bar.classList.toggle('docked', docked);
+  const dock = dockEl.getBoundingClientRect();
+  const edge = capLeft - 14;   // the bar's right edge
   bar.style.right = (dock.right - edge) + 'px';
   bar.style.maxWidth = Math.max(240, edge - dock.left) + 'px';
-  // glide only once it's been up a frame, so it never slides in from a stale spot
-  if (bar.classList.contains('show')) bar.classList.add('glide');
   bar.classList.add('show');
 }
 
