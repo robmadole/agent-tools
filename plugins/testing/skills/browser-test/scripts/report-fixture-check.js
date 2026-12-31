@@ -151,7 +151,18 @@ await check("sidebar: the run bar, then a group per feature and one for Focus fi
   same(cramped.join(", "), "", "segments too narrow for their count");
   same(await count("#score, footer"), 0, "score or footer");
   const heads = await page.locator("nav.fnav .ghead").evaluateAll((hs) => hs.map((h) => [...h.children].map((c) => c.textContent.trim()).join(" ")));
-  same(heads.join(" | "), "Checkout 2 / 6 | gift-cards.feature 0 / 1 | Search 2 / 2 | Account settings 1 / 4 | Shared cart 3 / 3 | Wishlist 1 / 2 | Focus findings 9", "group heads");
+  same(heads.join(" | "), "Checkout 2 / 6 | gift-cards.feature 0 / 1 | Search 2 / 2 | Account settings 1 / 4 | Shared cart stays in sync between shoppers on different devices 3 / 3 | Wishlist 1 / 2 | Focus findings 9", "group heads");
+  // A long feature name wraps beside its count; the count stays on one line, even at the narrowest sidebar.
+  for (const w of [null, "240px"]) {
+    if (w) await page.evaluate((w) => document.documentElement.style.setProperty("--side-w", w), w);
+    const wrapped = await page.locator("nav.fnav .ghead").evaluateAll((hs) => hs
+      .filter((h) => h.querySelector(".n").getBoundingClientRect().height > parseFloat(getComputedStyle(h.querySelector(".n")).lineHeight) + 1)
+      .map((h) => h.querySelector(".label").textContent));
+    same(wrapped.join(", "), "", `group counts wrapped${w ? ` at --side-w ${w}` : ""}`);
+    expect(await page.locator("nav.fnav .ghead .label").evaluateAll((ls) => ls.some((l) => l.getClientRects().length && l.getBoundingClientRect().height > 20)),
+      "no group name is long enough to wrap, so the count's line is untested");
+  }
+  await page.evaluate(() => document.documentElement.style.removeProperty("--side-w"));
   same(await count("nav.fnav a.sc"), await count("article.card") + 2, "a link per scenario and per focus");
   expect(await page.locator("nav.fnav").isVisible(), "the scenario list is hidden");
   expect(await page.locator("#side-wrap").evaluate((e) => getComputedStyle(e).position === "sticky"), "the sidebar is not sticky");
@@ -176,7 +187,7 @@ await check("sidebar: marks the scenario being read, and keeps it in sight", asy
 await check("feature: name or file name, file, pass count, folded test data", async () => {
   const heads = await page.locator("section.feature .fhead").evaluateAll((hs) => hs.map((h) => h.textContent.replace(/\s+/g, " ").trim()));
   same(heads.join(" | "), "Checkout specs/checkout.feature 2 of 6 passed | gift-cards.feature specs/gift-cards.feature 0 of 1 passed | Search specs/search.feature 2 of 2 passed | "
-    + "Account settings specs/settings.feature 1 of 4 passed | Shared cart specs/shared-cart.feature 3 of 3 passed | Wishlist specs/wishlist.feature 1 of 2 passed", "feature heads");
+    + "Account settings specs/settings.feature 1 of 4 passed | Shared cart stays in sync between shoppers on different devices specs/shared-cart.feature 3 of 3 passed | Wishlist specs/wishlist.feature 1 of 2 passed", "feature heads");
   same(await count("details.testdata"), 2, "features with test data");
   const d = page.locator("#f-0 details.testdata");
   expect(!(await d.locator("li").first().isVisible()), "test data is open before it is clicked");

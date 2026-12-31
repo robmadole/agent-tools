@@ -240,7 +240,7 @@ const SPECS = {
     When I upload "avatar.png" as my photo
     Then I should see my new photo
 ` },
-  "shared-cart": { color: [147, 51, 234], text: `Feature: Shared cart
+  "shared-cart": { color: [147, 51, 234], text: `Feature: Shared cart stays in sync between shoppers on different devices
 
   Scenario: Alice adds an item and Bob sees it
     Given Alice and Bob have the cart "Weekend trip" open
