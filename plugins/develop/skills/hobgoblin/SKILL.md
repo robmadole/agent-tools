@@ -172,6 +172,26 @@ Produce a final work items list containing every inconsistency where the operato
 
 Summarize the totals: "X work items across Y files in Z comparison areas."
 
+### Report the findings
+
+If the `ReportFindings` tool is available, call it once now, after every decision is made and before
+asking where the work items go. This call is how the run gets recorded as finished: tools that track
+review evidence, such as a receipts band, count a hobgoblin run only when it reports. A run that stops
+before this step leaves no record, and that is correct, because it didn't finish.
+
+- One finding per work item, in the order of the list above.
+- `file`: the path. `line`: the line number.
+- `category`: `consistency`.
+- `summary`: the change, as worded in the work item.
+- `short_summary`: the comparison area plus a few words.
+- `failure_scenario`: the variants and where each one is used, e.g. "Variant A in `a.ex`, `c.ex`;
+  variant B in `b.ex`". Name the standard the operator chose.
+- Leave out `severity`, `verdict` and `outcome`.
+
+With no work items (nothing found, or the operator skipped everything), call it with an empty
+`findings` array: a clean run is still a finished run. Leave out skipped inconsistencies: they are
+decisions, saved to memory in Step 6, not work.
+
 Then use `AskUserQuestion` to ask: **"What would you like to do with this?"**
 
 Do whatever the operator asks.
