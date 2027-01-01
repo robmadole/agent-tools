@@ -31,9 +31,15 @@ Testing tools for developing software.
 
 | Skill | Description |
 |-------|-------------|
-| **browser-test** | Orchestrate QA browser testing via Gherkin specs and Playwright MCP (up to 3 parallel instances). Run `/browser-test` in `create` mode (generate specs from a PR/feature) or `run` mode (execute existing specs). Each run asks for its runner, reports (HTML with video, HTML with screenshots, markdown) and focus checks (accessibility, responsive design). Video reports play each scenario beside its steps, with a pointer, typing and click ripples, and need ffmpeg. Responsive design replays every scenario at 320, 375 and 768px. The HTML report stays out of git, in the run's folder under the gitignored `{directory}/tmp/`, and the run offers to open it at the end. Needs [Bun](https://bun.sh). The optional Jev runner also needs Google Chrome and a TypeSafe API key; without them the run falls back to Claude and says how to fix it. |
-| **bug-hunter** | Time/count-boxed bug hunt against a feature branch, combining code reading with live browser verification, ending in a scored report. |
-| **jit-catch** | Generate catching tests for Elixir code changes to surface unintended behavioral regressions before they land. |
+| **browser-test** | Your agent tests your web app by clicking through it in a real browser. You get a report showing what passed, what broke, and how it looked. |
+| **bug-hunter** | Send your agent looking for bugs in a new feature before your users find them. It confirms each one in a real browser and scores how bad it is. |
+| **jit-catch** | Find out what your Elixir change broke before you merge it. Your agent writes tests aimed at the behavior you didn't mean to change. |
+
+`browser-test` usage and requirements:
+
+- `/browser-test` has a `create` mode (generate specs from a PR/feature) and a `run` mode (execute existing specs).
+- Needs [Bun](https://bun.sh). Video reports also need ffmpeg.
+- The optional Jev runner also needs Google Chrome and a TypeSafe API key; without them the run falls back to Claude and says how to fix it.
 
 ### develop
 
@@ -41,7 +47,7 @@ Tools for writing code during development.
 
 | Skill | Description |
 |-------|-------------|
-| **hobgoblin** | Examine similar files for consistency violations and produce a list of differences. |
+| **hobgoblin** | Compare files that are supposed to follow the same pattern. Your agent lists every place they don't match, so you can decide which differences matter. |
 
 ### quality
 
@@ -49,7 +55,7 @@ Tools for reviewing code quality.
 
 | Skill | Description |
 |-------|-------------|
-| **deskcheck** | Local, interactive PR review: splits a branch diff into sections and serves a web UI with resumable per-section "reviewed" state. Commits that land after you review show up in a "New since review" view, grouped by commit. |
+| **deskcheck** | Review a big pull request in your browser, on your own machine. Your agent splits it into sections, hardest first, and remembers what you've already reviewed. |
 
 ### humanity
 
@@ -57,10 +63,20 @@ Agent to human interaction, or dealing with the wetware simians who walk on two 
 
 | Skill | Description |
 |-------|-------------|
-| **whoa-hang-on** | Run `/whoa-hang-on` when you've lost the thread. The agent stops, backtracks from its last message, and catches you up as a ladder of short, self-contained rungs, one per message, checking you understand each rung before climbing to the next. |
-| **one-at-a-time** | Run `/one-at-a-time` when a list of questions, notes, or decisions is too much at once. The agent breaks it into single items, rewrites each one to stand alone with no cross-references or shorthand, and hands them over one per message, waiting for your answer before the next. |
-| **explain-it** | Animated, step-through explainers of a technical design. `/explain-it setup` prepares the repo, `/explain-it new <name>` starts one (it asks what design it explains, then writes an outline for you to approve before animating), and `/explain-it view [name]` opens it in the browser. Wraps the `@explain-it/core` CLI via `npx`, so nothing needs installing. |
-| **bridge** | Run a repo like a starship bridge: you're the captain, a session in the main checkout is the first officer, and sessions in worktrees are away teams. `/bridge` writes a small `.bridge.md` on first run. The first officer keeps a board in a pane beside the chat (what needs you, what's moving, what's parked), raises one decision at a time, and coordinates away teams over SendMessage. Click a board item to make it the subject of your next message. |
+| **whoa-hang-on** | For when your agent has lost you. It stops working and catches you up in small steps, checking that each one makes sense before moving on. |
+| **one-at-a-time** | For when your agent hands you a wall of questions. It rewrites each one to make sense on its own, then waits for your answer before asking the next. |
+| **explain-it** | Turn a technical design into an animated explainer you can step through in your browser. Your agent drafts an outline, and you approve it before it animates anything. |
+| **bridge** | Keep track of several agents working in one repo. One acts as your first officer, running a board of what's moving, what's parked, and what needs you. |
+
+`explain-it` usage:
+
+- `/explain-it setup` prepares the repo.
+- `/explain-it new <name>` starts an explainer.
+- `/explain-it view [name]` opens it in the browser.
+
+It wraps the `@explain-it/core` CLI via `npx`, so nothing needs installing.
+
+`bridge` usage: `/bridge` writes a small `.bridge.md` on first run.
 
 ## Development
 
